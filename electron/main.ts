@@ -464,7 +464,7 @@ function setupDatabaseIPC() {
     const salesWhere = role === 'SUPER_ADMIN' ? {} : { userId: userId }
     const todaySales = await prisma.sale.findMany({ where: { ...salesWhere, createdAt: { gte: today }, status: { in: ['COMPLETED', 'PENDING_DELIVERY', 'CANCELLED'] } } })
     const activeRentals = await prisma.reservation.findMany({ where: { status: 'ACTIVE_RENT' }, include: { customer: true, items: { include: { stockItem: { include: { variant: { include: { product: true } } } } } } } })
-    const recentSales = await prisma.sale.findMany({ where: salesWhere, orderBy: { createdAt: 'desc' }, take: 10, include: { user: true } })
+    const recentSales = await prisma.sale.findMany({ where: salesWhere, orderBy: { createdAt: 'desc' }, take: 10, include: { user: true, customer: { select: { fullName: true } } } })
 
     // RESTE À ENCAISSER : ventes en attente de livraison, même filtre de rôle que le CA du jour
     const pendingSales = await prisma.sale.findMany({
@@ -500,6 +500,41 @@ function setupDatabaseIPC() {
         endDate: rental.endDate
       }))
 
+    // CA DES 7 DERNIERS JOURS : ventes + locations, une entrée par jour (graphe du tableau de bord)
+    const rentalsWhere = role === 'SUPER_ADMIN' ? {} : { userId: userId }
+    const start7 = new Date(today); start7.setDate(start7.getDate() - 6)
+    const [sales7, rentals7] = await Promise.all([
+      prisma.sale.findMany({
+        where: { ...salesWhere, createdAt: { gte: start7 }, status: { in: ['COMPLETED', 'PENDING_DELIVERY'] } },
+        select: { finalAmount: true, createdAt: true }
+      }),
+      prisma.reservation.findMany({
+        where: { ...rentalsWhere, createdAt: { gte: start7 }, status: { in: ['RESERVED', 'ACTIVE_RENT', 'COMPLETED'] } },
+        select: { totalAmount: true, createdAt: true }
+      })
+    ])
+    const JOURS_COURTS = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam']
+    const revenue7d = Array.from({ length: 7 }, (_, index) => {
+      const day = new Date(start7); day.setDate(start7.getDate() + index)
+      const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime()
+      const dayEnd = dayStart + 24 * 60 * 60 * 1000
+      const inDay = (value: any) => { const time = new Date(value).getTime(); return time >= dayStart && time < dayEnd }
+      const value = sales7.filter((sale: any) => inDay(sale.createdAt)).reduce((acc: number, sale: any) => acc + Number(sale.finalAmount || 0), 0)
+        + rentals7.filter((rental: any) => inDay(rental.createdAt)).reduce((acc: number, rental: any) => acc + Number(rental.totalAmount || 0), 0)
+      return { label: `${JOURS_COURTS[day.getDay()]} ${pad2(day.getDate())}/${pad2(day.getMonth() + 1)}`, value }
+    })
+
+    // Pièces physiquement en location (pour la barre d'occupation du stock)
+    const rentedStock = await prisma.stockItem.count({ where: { status: 'RENTED' } })
+
+    // Locations récentes : la table des dernières transactions mélange ventes et locations
+    const recentReservations = await prisma.reservation.findMany({
+      where: rentalsWhere,
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+      include: { customer: { select: { fullName: true } } }
+    })
+
     // select explicite : on n'a besoin que du nom / couleur / taille (inutile de charger les photos)
     const allProducts = await prisma.product.findMany({ select: { name: true, variants: { select: { color: true, size: true, stockItems: { select: { stockType: true, status: true } } } } } })
     const lowStockAlerts: any[] = []
@@ -518,7 +553,29 @@ function setupDatabaseIPC() {
         .filter((r: any) => new Date(r.endDate).getTime() < new Date().getTime())
         .map((r: any) => ({ ...r, items: itemsWithVariantForRenderer(r.items) })),
       lowStockAlerts, 
-      recentActivity: recentSales.map((s: any) => ({ type: 'SALE', title: `Vente ${s.ticketNumber}`, date: s.createdAt, amount: s.status === 'CANCELLED' ? s.advanceAmount : s.finalAmount })),
+      recentActivity: [
+        ...recentSales.map((s: any) => ({
+          type: 'SALE',
+          title: `Vente ${s.ticketNumber}`,
+          reference: s.ticketNumber,
+          customerName: s.customer?.fullName || null,
+          date: s.createdAt,
+          amount: s.status === 'CANCELLED' ? s.advanceAmount : s.finalAmount,
+          status: s.status
+        })),
+        ...recentReservations.map((r: any) => ({
+          type: 'RENT',
+          title: `Location ${r.reservationNum}`,
+          reference: r.reservationNum,
+          customerName: r.customer?.fullName || null,
+          date: r.createdAt,
+          amount: Number(r.totalAmount || 0),
+          status: r.status
+        }))
+      ].sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, 8),
+      revenue7d,
+      rentedStock,
+      todaySalesCount: todaySales.filter((sale: any) => sale.status !== 'CANCELLED').length,
       receivable: { total: receivableTotal, count: pendingSales.length, items: receivableItems },
       dueToday
     }

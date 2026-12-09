@@ -2,14 +2,13 @@ import { useState, useEffect } from 'react'
 import toast from 'react-hot-toast'
 
 const Icons = {
-  Trash: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>,
-  Edit: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>,
-  Database: () => <svg className="w-6 h-6 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" /></svg>,
-  Save: () => <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H6a2 2 0 00-2 2v9a2 2 0 002 2h9a2 2 0 002-2v-2M8 7l4-4m0 0l4 4m-4-4v12" /></svg>,
-  Folder: () => <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" /></svg>,
-  Restore: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>,
-  Warning: () => <svg className="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>,
-  Shield: () => <svg className="w-6 h-6 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
+  Trash: () => <svg fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>,
+  Edit: () => <svg fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>,
+  Save: () => <svg fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M8 7H6a2 2 0 00-2 2v9a2 2 0 002 2h9a2 2 0 002-2v-2M8 7l4-4m0 0l4 4m-4-4v12" /></svg>,
+  Folder: () => <svg fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" /></svg>,
+  Restore: () => <svg fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>,
+  Warning: () => <svg fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4M12 17h.01M10.3 3.9L2.4 17a2 2 0 001.7 3h15.8a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" /></svg>,
+  Plus: () => <svg fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
 }
 
 const formatBytes = (bytes: number) => {
@@ -27,7 +26,7 @@ const formatBackupDate = (value: string | null) => {
 
 export default function SettingsScreen() {
   const [activeTab, setActiveTab] = useState<'CATEGORIES' | 'FABRICS' | 'CUSTOMERS' | 'BACKUP'>('CUSTOMERS')
-  
+
   const [categories, setCategories] = useState<any[]>([])
   const [fabrics, setFabrics] = useState<any[]>([])
   const [customers, setCustomers] = useState<any[]>([])
@@ -38,7 +37,7 @@ export default function SettingsScreen() {
   const [isBackingUp, setIsBackingUp] = useState(false)
   const [restoreTarget, setRestoreTarget] = useState<{ path: string, name: string, date?: string | null, sizeBytes?: number } | null>(null)
   const [isRestoring, setIsRestoring] = useState(false)
-  const [customerModal, setCustomerModal] = useState<{isOpen: boolean, mode: 'ADD' | 'EDIT', data: any}>({ isOpen: false, mode: 'ADD', data: {} })
+  const [customerModal, setCustomerModal] = useState<{ isOpen: boolean, mode: 'ADD' | 'EDIT', data: any }>({ isOpen: false, mode: 'ADD', data: {} })
 
   useEffect(() => {
     loadData()
@@ -58,10 +57,10 @@ export default function SettingsScreen() {
     try {
       const result = await (window as any).api.backupNow()
       if (result?.ok) toast.success(`Sauvegarde créée (${formatBytes(result.sizeBytes)})`)
-      else toast.error(result?.error || "La sauvegarde a échoué.")
+      else toast.error(result?.error || 'La sauvegarde a échoué.')
       await loadBackups()
     } catch (error: any) {
-      toast.error("La sauvegarde a échoué : " + (error?.message || ''))
+      toast.error('La sauvegarde a échoué : ' + (error?.message || ''))
     } finally {
       setIsBackingUp(false)
     }
@@ -103,10 +102,9 @@ export default function SettingsScreen() {
       const result = await (window as any).api.restoreBackup(restoreTarget.path)
       if (result?.ok) {
         toast.success("Base restaurée. L'application redémarre...")
-        // L'application redémarre d'elle-même : on ne ferme pas la fenêtre ici.
         return
       }
-      toast.error(result?.error || 'La restauration a échoué. Rien n\'a été modifié.')
+      toast.error(result?.error || "La restauration a échoué. Rien n'a été modifié.")
       setIsRestoring(false)
       setRestoreTarget(null)
     } catch (error: any) {
@@ -123,7 +121,7 @@ export default function SettingsScreen() {
       if ((window as any).api.getFabrics) setFabrics(await (window as any).api.getFabrics())
       if ((window as any).api.getCustomers) setCustomers(await (window as any).api.getCustomers())
     } catch (error) {
-      toast.error("Erreur de chargement des données")
+      toast.error('Erreur de chargement des données')
     } finally {
       setIsLoading(false)
     }
@@ -138,21 +136,20 @@ export default function SettingsScreen() {
       } else {
         await (window as any).api.addFabric(newItemName.trim())
       }
-      toast.success("Élément ajouté !")
+      toast.success('Élément ajouté !')
       setNewItemName('')
       loadData()
-    } catch (error) { toast.error("Ce nom existe déjà.") }
+    } catch (error) { toast.error('Ce nom existe déjà.') }
   }
 
-  // CORRECTION ICI : 'CATEGORIES' | 'FABRICS' au pluriel
   const handleDeleteSimpleItem = async (id: string, type: 'CATEGORIES' | 'FABRICS') => {
-    if (!window.confirm("Confirmer la suppression ?")) return
+    if (!window.confirm('Confirmer la suppression ?')) return
     try {
       if (type === 'CATEGORIES') await (window as any).api.deleteCategory(id)
       else await (window as any).api.deleteFabric(id)
-      toast.success("Supprimé avec succès")
+      toast.success('Supprimé avec succès')
       loadData()
-    } catch (error) { toast.error("Erreur lors de la suppression.") }
+    } catch (error) { toast.error('Erreur lors de la suppression.') }
   }
 
   const handleCustomerSubmit = async (e: React.FormEvent) => {
@@ -160,10 +157,10 @@ export default function SettingsScreen() {
     try {
       if (customerModal.mode === 'ADD') {
         await (window as any).api.addCustomer(customerModal.data)
-        toast.success("Client ajouté !")
+        toast.success('Client ajouté !')
       } else {
         await (window as any).api.updateCustomer(customerModal.data)
-        toast.success("Client mis à jour !")
+        toast.success('Client mis à jour !')
       }
       setCustomerModal({ isOpen: false, mode: 'ADD', data: {} })
       loadData()
@@ -171,80 +168,79 @@ export default function SettingsScreen() {
   }
 
   const handleDeleteCustomer = async (id: string) => {
-    if (!window.confirm("Supprimer définitivement ce client ? Les ventes liées pourraient être affectées.")) return
+    if (!window.confirm('Supprimer définitivement ce client ? Les ventes liées pourraient être affectées.')) return
     try {
       await (window as any).api.deleteCustomer(id)
-      toast.success("Client supprimé !")
+      toast.success('Client supprimé !')
       loadData()
-    } catch (error) { toast.error("Impossible de supprimer un client ayant des transactions existantes.") }
+    } catch (error) { toast.error('Impossible de supprimer un client ayant des transactions existantes.') }
   }
 
-  return (
-    <div className="max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500 pb-10">
-      
-      {customerModal.isOpen && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-[500px] overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-5 border-b border-slate-100 flex justify-between items-center bg-slate-50">
-              <h3 className="font-black text-slate-800 text-lg">{customerModal.mode === 'ADD' ? 'Nouveau Client' : 'Modifier Client'}</h3>
-              <button onClick={() => setCustomerModal({ isOpen: false, mode: 'ADD', data: {} })} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
-            </div>
-            <form onSubmit={handleCustomerSubmit} className="p-6 space-y-4">
-              <div><label className="text-xs font-bold text-slate-500 uppercase">Nom Complet *</label><input type="text" required value={customerModal.data.fullName || ''} onChange={e => setCustomerModal({...customerModal, data: {...customerModal.data, fullName: e.target.value}})} className="w-full p-2.5 rounded-lg border border-slate-300 mt-1" /></div>
-              <div className="grid grid-cols-2 gap-4">
-                <div><label className="text-xs font-bold text-slate-500 uppercase">Téléphone</label><input type="text" value={customerModal.data.phone || ''} onChange={e => setCustomerModal({...customerModal, data: {...customerModal.data, phone: e.target.value}})} className="w-full p-2.5 rounded-lg border border-slate-300 mt-1" /></div>
-                <div><label className="text-xs font-bold text-slate-500 uppercase">CIN</label><input type="text" value={customerModal.data.cin || ''} onChange={e => setCustomerModal({...customerModal, data: {...customerModal.data, cin: e.target.value}})} className="w-full p-2.5 rounded-lg border border-slate-300 mt-1" /></div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div><label className="text-xs font-bold text-slate-500 uppercase">Ville</label><input type="text" value={customerModal.data.city || ''} onChange={e => setCustomerModal({...customerModal, data: {...customerModal.data, city: e.target.value}})} className="w-full p-2.5 rounded-lg border border-slate-300 mt-1" /></div>
-                <div><label className="text-xs font-bold text-slate-500 uppercase">Email</label><input type="email" value={customerModal.data.email || ''} onChange={e => setCustomerModal({...customerModal, data: {...customerModal.data, email: e.target.value}})} className="w-full p-2.5 rounded-lg border border-slate-300 mt-1" /></div>
-              </div>
-              <button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl shadow-lg mt-4">Enregistrer</button>
-            </form>
-          </div>
-        </div>
-      )}
+  const simpleList = activeTab === 'FABRICS' ? fabrics : categories
 
-      <div className="flex justify-between items-end border-b border-slate-200 pb-4">
+  return (
+    <div className="ui-page">
+
+      {/* EN-TÊTE */}
+      <div className="ui-page-head">
         <div>
-          <h2 className="text-3xl font-extrabold text-slate-800 flex items-center gap-3"><Icons.Database /> Données & Paramètres</h2>
-          <p className="text-slate-500 mt-1">Gérez votre base de clients et les listes déroulantes de l'application.</p>
+          <h1 className="ui-h1">Listes & paramètres</h1>
+          <p className="ui-sub">Base clients, listes déroulantes et sauvegardes de l'application.</p>
+        </div>
+        <div className="ui-head-right">
+          <div className="ui-date-box">
+            <div className="lbl">Clients</div>
+            <div className="val">{customers.length}</div>
+          </div>
+          <div className="ui-date-box">
+            <div className="lbl">Sauvegardes</div>
+            <div className="val">{backups.backups.length} / 7</div>
+          </div>
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden flex flex-col h-[70vh]">
-        <div className="flex bg-slate-50 border-b border-slate-100 p-2 gap-2">
-          <button onClick={() => setActiveTab('CUSTOMERS')} className={`px-6 py-3 text-sm font-bold rounded-xl transition-colors ${activeTab === 'CUSTOMERS' ? 'bg-white shadow text-indigo-600' : 'text-slate-500 hover:bg-slate-200'}`}>Base Clients</button>
-          <button onClick={() => setActiveTab('CATEGORIES')} className={`px-6 py-3 text-sm font-bold rounded-xl transition-colors ${activeTab === 'CATEGORIES' ? 'bg-white shadow text-indigo-600' : 'text-slate-500 hover:bg-slate-200'}`}>Noms (Produits)</button>
-          <button onClick={() => setActiveTab('FABRICS')} className={`px-6 py-3 text-sm font-bold rounded-xl transition-colors ${activeTab === 'FABRICS' ? 'bg-white shadow text-indigo-600' : 'text-slate-500 hover:bg-slate-200'}`}>Tissus (Types)</button>
-          <button onClick={() => { setActiveTab('BACKUP'); loadBackups() }} className={`px-6 py-3 text-sm font-bold rounded-xl transition-colors ${activeTab === 'BACKUP' ? 'bg-white shadow text-indigo-600' : 'text-slate-500 hover:bg-slate-200'}`}>Sauvegarde</button>
+      {/* CARTE PRINCIPALE */}
+      <div className="ui-card overflow-hidden flex flex-col ui-page-fill-max">
+        <div className="ui-tabs">
+          <button onClick={() => setActiveTab('CUSTOMERS')} className={`ui-tab ${activeTab === 'CUSTOMERS' ? 'is-active' : ''}`}>Base clients</button>
+          <button onClick={() => setActiveTab('CATEGORIES')} className={`ui-tab ${activeTab === 'CATEGORIES' ? 'is-active' : ''}`}>Noms (produits)</button>
+          <button onClick={() => setActiveTab('FABRICS')} className={`ui-tab ${activeTab === 'FABRICS' ? 'is-active' : ''}`}>Tissus (types)</button>
+          <button onClick={() => { setActiveTab('BACKUP'); loadBackups() }} className={`ui-tab ${activeTab === 'BACKUP' ? 'is-active' : ''}`}>Sauvegarde</button>
         </div>
 
-        <div className="p-6 flex-1 overflow-y-auto bg-slate-50/30">
-          
+        <div className="flex-1 overflow-y-auto custom-scrollbar" style={{ padding: 16, background: '#FCFCFD' }}>
+
+          {/* BASE CLIENTS */}
           {activeTab === 'CUSTOMERS' && (
-            <div className="space-y-6">
-              <div className="flex justify-between items-center">
-                <h3 className="text-lg font-black text-slate-800">Liste des Clients ({customers.length})</h3>
-                <button onClick={() => setCustomerModal({ isOpen: true, mode: 'ADD', data: {} })} className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-bold shadow-md">+ Nouveau Client</button>
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <span className="ui-label">Liste des clients ({customers.length})</span>
+                <button onClick={() => setCustomerModal({ isOpen: true, mode: 'ADD', data: {} })} className="ui-btn is-primary">
+                  <Icons.Plus /> Nouveau client
+                </button>
               </div>
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-50 text-slate-500 uppercase text-xs">
-                    <tr><th className="p-4">Nom Complet</th><th className="p-4">Contact</th><th className="p-4">Ville</th><th className="p-4 text-center">Actions</th></tr>
+              <div className="ui-card overflow-hidden" style={{ boxShadow: 'none' }}>
+                <table className="ui-table">
+                  <thead>
+                    <tr><th>Nom complet</th><th>Contact</th><th>Ville</th><th>CIN</th><th className="r">Actions</th></tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {isLoading ? <tr><td colSpan={4} className="p-8 text-center">Chargement...</td></tr> : customers.length === 0 ? <tr><td colSpan={4} className="p-8 text-center text-slate-400">Aucun client.</td></tr> : (
-                      customers.map(c => (
-                        <tr key={c.id} className="hover:bg-slate-50">
-                          <td className="p-4 font-bold text-slate-700">
-                            {c.fullName} <span className="block text-xs font-normal text-slate-400 font-mono mt-0.5">{c.cin ? `CIN: ${c.cin}` : ''}</span>
-                          </td>
-                          <td className="p-4"><p className="font-medium text-slate-700">{c.phone || '-'}</p><p className="text-xs text-slate-400">{c.email}</p></td>
-                          <td className="p-4 text-slate-600 font-medium">{c.city || '-'}</td>
-                          <td className="p-4 text-center">
-                            <button onClick={() => setCustomerModal({ isOpen: true, mode: 'EDIT', data: c })} className="p-2 text-indigo-400 hover:text-indigo-600"><Icons.Edit /></button>
-                            <button onClick={() => handleDeleteCustomer(c.id)} className="p-2 text-red-400 hover:text-red-600"><Icons.Trash /></button>
+                  <tbody>
+                    {isLoading && customers.length === 0 ? (
+                      <tr><td colSpan={5} style={{ textAlign: 'center', padding: 24, fontStyle: 'italic' }}>Chargement...</td></tr>
+                    ) : customers.length === 0 ? (
+                      <tr><td colSpan={5} style={{ textAlign: 'center', padding: 24, fontStyle: 'italic' }}>Aucun client enregistré.</td></tr>
+                    ) : (
+                      customers.map((customer: any) => (
+                        <tr key={customer.id}>
+                          <td className="strong">{customer.fullName}</td>
+                          <td>{customer.phone || '-'}</td>
+                          <td>{customer.city || '-'}</td>
+                          <td>{customer.cin || '-'}</td>
+                          <td className="r">
+                            <div className="flex items-center justify-end gap-2">
+                              <button onClick={() => setCustomerModal({ isOpen: true, mode: 'EDIT', data: customer })} className="ui-btn is-small is-outline" title="Modifier"><Icons.Edit /></button>
+                              <button onClick={() => handleDeleteCustomer(customer.id)} className="ui-btn is-small is-danger" title="Supprimer"><Icons.Trash /></button>
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -255,23 +251,36 @@ export default function SettingsScreen() {
             </div>
           )}
 
+          {/* NOMS / TISSUS */}
           {(activeTab === 'CATEGORIES' || activeTab === 'FABRICS') && (
-            <div className="max-w-2xl mx-auto space-y-6">
-              <form onSubmit={handleAddSimpleItem} className="flex gap-2">
-                <input type="text" value={newItemName} onChange={e => setNewItemName(e.target.value)} placeholder={`Nouveau ${activeTab === 'CATEGORIES' ? 'nom de produit' : 'tissu'}...`} className="flex-1 p-3 rounded-xl border border-slate-300 outline-none focus:border-indigo-500 font-medium" />
-                <button type="submit" className="bg-indigo-600 text-white px-6 rounded-xl font-bold hover:bg-indigo-700 shadow-md">Ajouter</button>
+            <div className="flex flex-col gap-3">
+              <form onSubmit={handleAddSimpleItem} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newItemName}
+                  onChange={(e) => setNewItemName(e.target.value)}
+                  placeholder={activeTab === 'CATEGORIES' ? 'Nouveau nom de produit' : 'Nouveau type de tissu'}
+                  className="ui-input"
+                  style={{ maxWidth: 340 }}
+                />
+                <button type="submit" className="ui-btn is-primary"><Icons.Plus /> Ajouter</button>
               </form>
-              
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                <table className="w-full text-left text-sm">
-                  <tbody className="divide-y divide-slate-100">
-                    {isLoading ? <tr><td className="p-8 text-center">Chargement...</td></tr> : (activeTab === 'CATEGORIES' ? categories : fabrics).length === 0 ? <tr><td className="p-8 text-center text-slate-400">Liste vide.</td></tr> : (
-                      (activeTab === 'CATEGORIES' ? categories : fabrics).map(item => (
-                        <tr key={item.id} className="hover:bg-slate-50">
-                          <td className="p-4 font-bold text-slate-700">{item.name}</td>
-                          <td className="p-4 text-right">
-                            {/* CORRECTION ICI : as 'CATEGORIES' | 'FABRICS' */}
-                            <button onClick={() => handleDeleteSimpleItem(item.id, activeTab as 'CATEGORIES' | 'FABRICS')} className="p-2 text-red-400 hover:text-red-600 bg-red-50 rounded-lg"><Icons.Trash /></button>
+              <div className="ui-card overflow-hidden" style={{ boxShadow: 'none' }}>
+                <table className="ui-table">
+                  <thead>
+                    <tr><th>Nom</th><th className="r">Action</th></tr>
+                  </thead>
+                  <tbody>
+                    {isLoading && simpleList.length === 0 ? (
+                      <tr><td colSpan={2} style={{ textAlign: 'center', padding: 24, fontStyle: 'italic' }}>Chargement...</td></tr>
+                    ) : simpleList.length === 0 ? (
+                      <tr><td colSpan={2} style={{ textAlign: 'center', padding: 24, fontStyle: 'italic' }}>Aucun élément pour le moment.</td></tr>
+                    ) : (
+                      simpleList.map((item: any) => (
+                        <tr key={item.id}>
+                          <td className="strong">{item.name}</td>
+                          <td className="r">
+                            <button onClick={() => handleDeleteSimpleItem(item.id, activeTab as 'CATEGORIES' | 'FABRICS')} className="ui-btn is-small is-danger" title="Supprimer"><Icons.Trash /></button>
                           </td>
                         </tr>
                       ))
@@ -282,80 +291,77 @@ export default function SettingsScreen() {
             </div>
           )}
 
+          {/* SAUVEGARDE */}
           {activeTab === 'BACKUP' && (
-            <div className="max-w-4xl mx-auto space-y-6">
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="flex items-start gap-3">
-                    <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-100"><Icons.Shield /></div>
-                    <div>
-                      <h3 className="text-lg font-black text-slate-800">Sauvegarde de la base</h3>
-                      <p className="text-sm text-slate-500 mt-1 max-w-xl">
-                        Une copie est faite automatiquement au démarrage, une fois par jour, et les 7 dernières sont gardées.
-                        La base contient tout : produits, photos, clients, ventes et locations. Un seul fichier suffit pour tout restaurer.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex gap-2">
-                    <button onClick={handleBackupNow} disabled={isBackingUp} className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-lg font-bold shadow-md transition-colors disabled:bg-slate-300 flex items-center">
+            <div className="flex flex-col gap-3">
+
+              <div className="ui-card" style={{ boxShadow: 'none' }}>
+                <div className="ui-card-head">
+                  <span className="ui-label">Sauvegarde de la base</span>
+                  <div className="flex items-center gap-2">
+                    <button onClick={handleBackupNow} disabled={isBackingUp} className="ui-btn is-primary">
                       <Icons.Save /> {isBackingUp ? 'Sauvegarde...' : 'Sauvegarder maintenant'}
                     </button>
-                    <button onClick={handleOpenBackupFolder} className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2.5 rounded-lg font-bold transition-colors flex items-center">
+                    <button onClick={handleOpenBackupFolder} className="ui-btn is-outline">
                       <Icons.Folder /> Ouvrir le dossier
                     </button>
-                    <button onClick={handleRestoreFromFile} className="bg-white hover:bg-red-50 text-red-600 border border-red-200 px-4 py-2.5 rounded-lg font-bold transition-colors flex items-center gap-2">
+                    <button onClick={handleRestoreFromFile} className="ui-btn is-danger">
                       <Icons.Restore /> Restaurer depuis un fichier...
                     </button>
                   </div>
                 </div>
-
-                <div className="mt-5 rounded-lg bg-slate-50 border border-slate-200 p-3">
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">Dossier des sauvegardes</p>
-                  <p className="text-xs font-mono text-slate-700 break-all">{backups.folder || 'Calcul en cours...'}</p>
-                </div>
-
-                <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="rounded-lg border border-slate-200 p-3">
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Dernière sauvegarde</p>
-                    <p className="text-sm font-bold text-slate-800 mt-1">{formatBackupDate(backups.backups[0]?.date || null)}</p>
+                <div className="px-4 pb-4">
+                  <p className="ui-sub" style={{ marginTop: 0 }}>
+                    Une copie est faite automatiquement au démarrage, une fois par jour, et les 7 dernières sont gardées.
+                    La base contient tout : produits, photos, clients, ventes et locations. Un seul fichier suffit pour tout restaurer.
+                  </p>
+                  <div className="mt-3 rounded-lg p-3" style={{ background: 'var(--ui-grey-bg)', border: '1px solid var(--ui-line)' }}>
+                    <div className="ui-label" style={{ fontSize: 10 }}>Dossier des sauvegardes</div>
+                    <div className="ui-num mt-1" style={{ fontSize: 11.5, color: 'var(--ui-ink2)', wordBreak: 'break-all' }}>{backups.folder || 'Calcul en cours...'}</div>
                   </div>
-                  <div className="rounded-lg border border-slate-200 p-3">
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Taille</p>
-                    <p className="text-sm font-bold text-slate-800 mt-1">{formatBytes(backups.backups[0]?.sizeBytes || 0)}</p>
-                  </div>
-                  <div className="rounded-lg border border-slate-200 p-3">
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Copies gardées</p>
-                    <p className="text-sm font-bold text-slate-800 mt-1">{backups.backups.length} / 7</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-3">
+                    <div className="rounded-lg p-3" style={{ border: '1px solid var(--ui-line)' }}>
+                      <div className="ui-label" style={{ fontSize: 10 }}>Dernière sauvegarde</div>
+                      <div className="mt-1" style={{ fontSize: 13, fontWeight: 700, color: 'var(--ui-ink)' }}>{formatBackupDate(backups.backups[0]?.date || null)}</div>
+                    </div>
+                    <div className="rounded-lg p-3" style={{ border: '1px solid var(--ui-line)' }}>
+                      <div className="ui-label" style={{ fontSize: 10 }}>Taille</div>
+                      <div className="mt-1" style={{ fontSize: 13, fontWeight: 700, color: 'var(--ui-ink)' }}>{formatBytes(backups.backups[0]?.sizeBytes || 0)}</div>
+                    </div>
+                    <div className="rounded-lg p-3" style={{ border: '1px solid var(--ui-line)' }}>
+                      <div className="ui-label" style={{ fontSize: 10 }}>Copies gardées</div>
+                      <div className="mt-1" style={{ fontSize: 13, fontWeight: 700, color: 'var(--ui-ink)' }}>{backups.backups.length} / 7</div>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="p-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
-                  <h4 className="text-sm font-black text-slate-700 uppercase tracking-wider">Sauvegardes conservées ({backups.backups.length})</h4>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">7 maximum</span>
+              <div className="ui-card overflow-hidden" style={{ boxShadow: 'none' }}>
+                <div className="ui-card-head">
+                  <span className="ui-label">Sauvegardes conservées ({backups.backups.length})</span>
+                  <span className="ui-chip is-count">7 maximum</span>
                 </div>
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-50 text-slate-500 uppercase text-[10px]">
-                    <tr><th className="p-4">Fichier</th><th className="p-4">Date</th><th className="p-4 text-right">Taille</th><th className="p-4 text-right">Action</th></tr>
+                <table className="ui-table">
+                  <thead>
+                    <tr><th>Fichier</th><th>Date</th><th className="r">Taille</th><th className="r">Action</th></tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody>
                     {backups.backups.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="p-8 text-center text-slate-400 italic">
+                        <td colSpan={4} style={{ textAlign: 'center', padding: 24, fontStyle: 'italic' }}>
                           Aucune sauvegarde pour le moment. Elle se fera au prochain démarrage, ou cliquez sur « Sauvegarder maintenant ».
                         </td>
                       </tr>
                     ) : (
                       backups.backups.map((file: any) => (
-                        <tr key={file.name} className="hover:bg-slate-50">
-                          <td className="p-4 font-mono text-xs text-slate-700">{file.name}</td>
-                          <td className="p-4 text-slate-600 font-medium">{formatBackupDate(file.date)}</td>
-                          <td className="p-4 text-right font-bold text-slate-700">{formatBytes(file.sizeBytes)}</td>
-                          <td className="p-4 text-right">
+                        <tr key={file.name}>
+                          <td className="ticket" style={{ fontSize: 11.5 }}>{file.name}</td>
+                          <td>{formatBackupDate(file.date)}</td>
+                          <td className="r">{formatBytes(file.sizeBytes)}</td>
+                          <td className="r">
                             <button
                               onClick={() => askRestore({ path: file.path, name: file.name, date: file.date, sizeBytes: file.sizeBytes })}
-                              className="inline-flex items-center gap-1.5 text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 px-3 py-1.5 rounded-lg transition-colors"
+                              className="ui-btn is-small is-danger"
                             >
                               <Icons.Restore /> Restaurer
                             </button>
@@ -367,68 +373,96 @@ export default function SettingsScreen() {
                 </table>
               </div>
 
-              <p className="text-xs text-slate-400 leading-relaxed">
+              <p style={{ fontSize: 11, color: 'var(--ui-ink3)', lineHeight: 1.5 }}>
                 Si l'application ne démarre plus du tout : ferme-la, ouvre le dossier du projet et copie un fichier de sauvegarde
-                dans <span className="font-mono text-slate-500">prisma\dev.db</span> (renommé exactement « dev.db »). C'est la seule
-                restauration qui ne passe pas par l'application.
+                dans <span className="ui-num" style={{ color: 'var(--ui-ink2)' }}>prisma\dev.db</span> (renommé exactement « dev.db »).
+                C'est la seule restauration qui ne passe pas par l'application.
               </p>
             </div>
           )}
-
         </div>
       </div>
 
-      {restoreTarget && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
-          onClick={() => { if (!isRestoring) setRestoreTarget(null) }}
-        >
-          <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6" onClick={(event) => event.stopPropagation()}>
-            <div className="flex items-start gap-3">
-              <div className="p-3 bg-red-50 rounded-xl border border-red-100"><Icons.Warning /></div>
+      {/* MODALE CLIENT */}
+      {customerModal.isOpen && (
+        <div className="ui-overlay">
+          <div className="ui-modal" style={{ maxWidth: 520 }}>
+            <div className="flex items-center justify-between">
+              <h3>{customerModal.mode === 'ADD' ? 'Nouveau client' : 'Modifier le client'}</h3>
+              <button onClick={() => setCustomerModal({ isOpen: false, mode: 'ADD', data: {} })} className="ui-btn is-small is-outline">✕</button>
+            </div>
+            <form onSubmit={handleCustomerSubmit} className="flex flex-col gap-3 mt-4">
               <div>
-                <h3 className="text-lg font-black text-slate-800">Restaurer cette sauvegarde ?</h3>
-                <p className="text-sm text-slate-500 mt-1">Toutes les données actuelles seront remplacées.</p>
+                <div className="ui-label" style={{ fontSize: 10 }}>Nom complet *</div>
+                <input type="text" required value={customerModal.data.fullName || ''} onChange={e => setCustomerModal({ ...customerModal, data: { ...customerModal.data, fullName: e.target.value } })} className="ui-input mt-1" />
               </div>
-            </div>
-
-            <div className="mt-4 rounded-lg bg-slate-50 border border-slate-200 p-3">
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">Fichier choisi</p>
-              <p className="text-xs font-mono text-slate-700 break-all">{restoreTarget.name}</p>
-              {(restoreTarget.date || restoreTarget.sizeBytes) && (
-                <p className="text-xs text-slate-500 mt-1">
-                  {restoreTarget.date ? formatBackupDate(restoreTarget.date) : 'Fichier externe'}
-                  {restoreTarget.sizeBytes ? ` • ${formatBytes(restoreTarget.sizeBytes)}` : ''}
-                </p>
-              )}
-            </div>
-
-            <ul className="mt-4 space-y-2 text-sm text-slate-600">
-              <li className="flex gap-2"><span className="text-red-500 font-black">•</span> Toutes les données actuelles (produits, photos, clients, ventes, locations) seront remplacées par celles de cette sauvegarde.</li>
-              <li className="flex gap-2"><span className="text-emerald-600 font-black">•</span> Une copie de sécurité de la base actuelle est créée d'abord dans le dossier des sauvegardes.</li>
-              <li className="flex gap-2"><span className="text-emerald-600 font-black">•</span> L'application redémarre toute seule à la fin.</li>
-            </ul>
-
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                onClick={() => setRestoreTarget(null)}
-                disabled={isRestoring}
-                className="px-4 py-2.5 rounded-lg font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors disabled:opacity-50"
-              >
-                Annuler
-              </button>
-              <button
-                onClick={handleConfirmRestore}
-                disabled={isRestoring}
-                className="px-4 py-2.5 rounded-lg font-bold bg-red-600 hover:bg-red-700 text-white shadow-md transition-colors disabled:bg-red-300"
-              >
-                {isRestoring ? 'Restauration...' : 'Oui, restaurer'}
-              </button>
-            </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <div className="ui-label" style={{ fontSize: 10 }}>Téléphone</div>
+                  <input type="text" value={customerModal.data.phone || ''} onChange={e => setCustomerModal({ ...customerModal, data: { ...customerModal.data, phone: e.target.value } })} className="ui-input mt-1" />
+                </div>
+                <div>
+                  <div className="ui-label" style={{ fontSize: 10 }}>CIN</div>
+                  <input type="text" value={customerModal.data.cin || ''} onChange={e => setCustomerModal({ ...customerModal, data: { ...customerModal.data, cin: e.target.value } })} className="ui-input mt-1" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <div className="ui-label" style={{ fontSize: 10 }}>Ville</div>
+                  <input type="text" value={customerModal.data.city || ''} onChange={e => setCustomerModal({ ...customerModal, data: { ...customerModal.data, city: e.target.value } })} className="ui-input mt-1" />
+                </div>
+                <div>
+                  <div className="ui-label" style={{ fontSize: 10 }}>Email</div>
+                  <input type="email" value={customerModal.data.email || ''} onChange={e => setCustomerModal({ ...customerModal, data: { ...customerModal.data, email: e.target.value } })} className="ui-input mt-1" />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 mt-2">
+                <button type="button" onClick={() => setCustomerModal({ isOpen: false, mode: 'ADD', data: {} })} className="ui-btn is-outline">Annuler</button>
+                <button type="submit" className="ui-btn is-primary">Enregistrer</button>
+              </div>
+            </form>
           </div>
         </div>
       )}
 
+      {/* MODALE RESTAURATION */}
+      {restoreTarget && (
+        <div className="ui-overlay" onClick={() => { if (!isRestoring) setRestoreTarget(null) }}>
+          <div className="ui-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start gap-3">
+              <div className="ui-ico is-red" style={{ width: 40, height: 40, flex: '0 0 40px', borderRadius: 12 }}>
+                <span style={{ width: 20, height: 20, display: 'block', color: 'var(--ui-red)' }}><Icons.Warning /></span>
+              </div>
+              <div>
+                <h3>Restaurer cette sauvegarde ?</h3>
+                <p className="mt-1">Toutes les données actuelles seront remplacées.</p>
+              </div>
+            </div>
+
+            <div className="mt-4 rounded-lg p-3" style={{ background: 'var(--ui-grey-bg)', border: '1px solid var(--ui-line)' }}>
+              <div className="ui-label" style={{ fontSize: 10 }}>Fichier choisi</div>
+              <div className="ui-num mt-1" style={{ fontSize: 11.5, color: 'var(--ui-ink)', wordBreak: 'break-all' }}>{restoreTarget.name}</div>
+              {(restoreTarget.date || restoreTarget.sizeBytes) && (
+                <div className="mt-1" style={{ fontSize: 11, color: 'var(--ui-ink3)' }}>
+                  {restoreTarget.date ? formatBackupDate(restoreTarget.date) : 'Fichier externe'}
+                  {restoreTarget.sizeBytes ? ` · ${formatBytes(restoreTarget.sizeBytes)}` : ''}
+                </div>
+              )}
+            </div>
+
+            <ul className="mt-4 flex flex-col gap-2" style={{ fontSize: 12.5, color: 'var(--ui-ink2)', listStyle: 'none', padding: 0 }}>
+              <li className="flex gap-2"><span style={{ color: 'var(--ui-red)', fontWeight: 700 }}>•</span> Toutes les données actuelles (produits, photos, clients, ventes, locations) seront remplacées par celles de cette sauvegarde.</li>
+              <li className="flex gap-2"><span style={{ color: 'var(--ui-green)', fontWeight: 700 }}>•</span> Une copie de sécurité de la base actuelle est créée d'abord dans le dossier des sauvegardes.</li>
+              <li className="flex gap-2"><span style={{ color: 'var(--ui-green)', fontWeight: 700 }}>•</span> L'application redémarre toute seule à la fin.</li>
+            </ul>
+
+            <div className="flex justify-end gap-2 mt-5">
+              <button onClick={() => setRestoreTarget(null)} disabled={isRestoring} className="ui-btn is-outline">Annuler</button>
+              <button onClick={handleConfirmRestore} disabled={isRestoring} className="ui-btn is-danger-solid">{isRestoring ? 'Restauration...' : 'Oui, restaurer'}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
