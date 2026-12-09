@@ -1,19 +1,23 @@
 import { useState, useEffect } from 'react'
 
+const Icons = {
+  Search: () => <svg className="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>,
+  Download: () => <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+}
+
 // Structure regroupée par modèle/couleur ET par destination
 type GroupedStockItem = {
-  id: string // Identifiant unique généré (ex: variantId-SALE)
+  id: string 
   baseBarcode: string
   productName: string
   productType: string
   color: string
   size: string
   imagePath: string | null
-  stockType: string // 'SALE' ou 'RENT'
+  stockType: string 
   
-  // Statistiques de stock spécifiques à cette destination
   totalGeneratedQty: number
-  currentQty: number // 🔴 NOUVEAU : Le vrai stock possédé (Généré - Vendu)
+  currentQty: number 
   availableQty: number
   rentedQty: number
   soldQty: number
@@ -24,7 +28,6 @@ export default function StockScreen() {
   const [items, setItems] = useState<GroupedStockItem[]>([])
   const [searchTerm, setSearchTerm] = useState('')
   const [isLoading, setIsLoading] = useState(true)
-  
   const [filterType, setFilterType] = useState('ALL')
 
   useEffect(() => {
@@ -53,7 +56,6 @@ export default function StockScreen() {
             const soldQty = itemsList.filter((i: any) => i.status === 'SOLD').length
             const reservedQty = itemsList.filter((i: any) => i.status === 'RESERVED').length
 
-            // 🔴 CALCUL DU STOCK ACTUEL (On retire ce qui a été vendu définitivement)
             const currentQty = totalGeneratedQty - soldQty
 
             const firstBarcode = itemsList[0].barcode
@@ -69,7 +71,7 @@ export default function StockScreen() {
               imagePath: variant.imagePath,
               stockType: type,
               totalGeneratedQty,
-              currentQty, // Ajout du stock actuel
+              currentQty, 
               availableQty,
               rentedQty,
               soldQty,
@@ -96,13 +98,50 @@ export default function StockScreen() {
                           item.color.toLowerCase().includes(searchTerm.toLowerCase());
     
     const matchesType = filterType === 'ALL' || item.stockType === filterType;
-    
-    // 🔴 OPTIONNEL : Ne pas afficher les lignes où le stock actuel est de 0 
-    // (Décommentez la ligne ci-dessous si vous voulez cacher les articles totalement vendus)
-    // const hasCurrentStock = item.currentQty > 0;
 
     return matchesSearch && matchesType;
   })
+
+  // 🔴 FONCTION D'EXPORT EXCEL (CSV)
+  const exportToExcel = () => {
+    // Échapper les caractères pour le format CSV (au cas où il y a des virgules dans les noms)
+    const escapeCsv = (str: string | number) => `"${String(str).replace(/"/g, '""')}"`
+
+    // En-têtes des colonnes
+    const headers = [
+      'Code Barre', 'Produit', 'Type', 'Couleur', 'Taille', 'Destination', 
+      'Qté Totale Générée', 'Qté Actuelle (En Stock)', 'Disponible', 'En Location', 'Réservé', 'Vendu'
+    ]
+
+    // Formatage des lignes de données
+    const csvRows = filteredItems.map(item => [
+      escapeCsv(item.baseBarcode),
+      escapeCsv(item.productName),
+      escapeCsv(item.productType),
+      escapeCsv(item.color),
+      escapeCsv(item.size),
+      escapeCsv(item.stockType === 'SALE' ? 'Vente' : 'Location'),
+      item.totalGeneratedQty,
+      item.currentQty,
+      item.availableQty,
+      item.rentedQty,
+      item.reservedQty,
+      item.soldQty
+    ].join(','))
+
+    // Assemblage du fichier avec encodage UTF-8 (BOM) pour que Excel affiche bien les accents
+    const csvContent = [headers.join(','), ...csvRows].join('\n')
+    const blob = new Blob([new Uint8Array([0xEF, 0xBB, 0xBF]), csvContent], { type: 'text/csv;charset=utf-8;' })
+    
+    // Téléchargement
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.setAttribute('download', `Inventaire_Stock_${new Date().toLocaleDateString('fr-FR').replace(/\//g, '-')}.csv`)
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+  }
 
   return (
     <div className="max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500 pb-10">
@@ -148,6 +187,15 @@ export default function StockScreen() {
               className="pl-10 pr-4 py-2 w-72 border border-slate-200 rounded-xl outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all font-medium text-sm h-full"
             />
           </div>
+
+          {/* 🔴 BOUTON EXPORT EXCEL */}
+          <button 
+            onClick={exportToExcel}
+            className="flex items-center bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-xl shadow-sm transition-colors"
+          >
+            <Icons.Download /> Exporter
+          </button>
+
         </div>
       </div>
 
@@ -219,7 +267,7 @@ export default function StockScreen() {
                       <p className="text-xs text-slate-500">Taille: <span className="font-mono">{item.size}</span></p>
                     </td>
                     
-                    {/* 🔴 NOUVEAU : Quantité Actuelle (Total - Vendu) */}
+                    {/* Colonne Quantité Actuelle */}
                     <td className="p-4 text-center">
                       <span className="text-xl font-black text-slate-800 bg-slate-100 px-3 py-1 rounded-lg">
                         {item.currentQty}
@@ -260,7 +308,7 @@ export default function StockScreen() {
                           </div>
                         )}
 
-                        {/* Vendu (Historique conservé pour info) */}
+                        {/* Vendu */}
                         {item.soldQty > 0 && (
                           <div className="flex justify-between items-center text-xs w-36 mt-1 pt-1 border-t border-slate-100">
                             <span className="text-slate-400 font-bold flex items-center gap-1">

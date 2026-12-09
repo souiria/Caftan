@@ -136,26 +136,25 @@ model Customer {
 model Reservation {
   id               String            @id @default(uuid())
   reservationNum   String            @unique
-  
   customerId       String
   customer         Customer          @relation(fields: [customerId], references: [id])
-  
   startDate        DateTime
   endDate          DateTime
   actualReturnDate DateTime?
-  
   totalAmount      Float
   advanceAmount    Float
   remainingAmount  Float
   
-  status           String            // "RESERVED", "ACTIVE_RENT", "COMPLETED"
+  // 🔴 NOUVEAUX CHAMPS POUR LA CAUTION
+  cautionAmount    Float             @default(0)
+  cautionType      String?           // "ESPECES", "CHEQUE", "CNI"
   
+  status           String            // "RESERVED", "ACTIVE_RENT", "COMPLETED"
   userId           String
   user             User              @relation(fields: [userId], references: [id])
   createdAt        DateTime          @default(now())
-
   items            ReservationItem[]
-}
+} 
 
 model ReservationItem {
   id               String      @id @default(uuid())
@@ -204,4 +203,7 @@ model CompanySettings {
   email   String?
   ice     String?
   message String?
+  rentalConditions String? 
+  
+  updatedAt        DateTime @updatedAt
 }

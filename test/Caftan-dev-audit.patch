@@ -1,0 +1,688 @@
+From d6eaea48d6843a48f5f0eb8b3544af6d4519218b Mon Sep 17 00:00:00 2001
+From: "a.souirite" <a.souirite@gmail.com>
+Date: Mon, 12 Oct 2026 15:37:01 +0000
+Subject: [PATCH 1/2] =?UTF-8?q?fix:=20s=C3=A9curiser=20les=20sessions=20et?=
+ =?UTF-8?q?=20transactions?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ electron/main.ts              | 280 ++++++++++++++++++++++++----------
+ electron/preload.ts           |   1 +
+ index.html                    |   4 +-
+ src/App.tsx                   |   7 +-
+ src/screens/RentalsScreen.tsx |   9 +-
+ 5 files changed, 210 insertions(+), 91 deletions(-)
+
+diff --git a/electron/main.ts b/electron/main.ts
+index 6cd0953..10e2558 100644
+--- a/electron/main.ts
++++ b/electron/main.ts
+@@ -1,6 +1,6 @@
+ import { app, BrowserWindow, ipcMain, Menu } from 'electron'
+ import { createRequire } from 'node:module'
+-import { fileURLToPath } from 'node:url'
++import { fileURLToPath, pathToFileURL } from 'node:url'
+ import path from 'node:path'
+ import fs from 'node:fs'
+ import crypto from 'node:crypto' 
+@@ -34,6 +34,34 @@ process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL ? path.join(process.env.APP_ROOT,
+ 
+ let win: BrowserWindow | null = null
+ 
++type AuthenticatedUser = { id: string; username: string; role: string; isActive: boolean }
++const authenticatedUsers = new Map<number, AuthenticatedUser>()
++const ADMIN_ONLY_CHANNELS = new Set([
++  'get-users', 'create-user', 'update-user', 'update-sale-status',
++  'create-product', 'create-variant', 'update-variant', 'transfer-stock', 'save-image-locally',
++  'update-customer', 'delete-customer',
++  'get-reports-data', 'get-missing-purchase-prices',
++  'add-category', 'delete-category', 'add-fabric', 'delete-fabric', 'update-company'
++])
++
++function registerProtectedHandler(channel: string, handler: (...args: any[]) => any) {
++  ipcMain.handle(channel, async (event, ...args) => {
++    let user = authenticatedUsers.get(event.sender.id)
++    if (!user) throw new Error('Authentification requise. Veuillez vous reconnecter.')
++    const account = await prisma.user.findUnique({ where: { id: user.id }, select: { role: true, isActive: true } })
++    if (!account?.isActive) {
++      authenticatedUsers.delete(event.sender.id)
++      throw new Error('Ce compte est inactif. Veuillez vous reconnecter.')
++    }
++    user = { ...user, role: account.role, isActive: account.isActive }
++    authenticatedUsers.set(event.sender.id, user)
++    if (ADMIN_ONLY_CHANNELS.has(channel) && user.role !== 'SUPER_ADMIN') {
++      throw new Error('Accès réservé à un administrateur.')
++    }
++    return handler(event, ...args, user)
++  })
++}
++
+ function createWindow() {
+   const possiblePreloads = [path.join(__dirname, 'preload.cjs'), path.join(__dirname, 'preload.js'), path.join(__dirname, 'preload.mjs')]
+   let preloadPath = possiblePreloads.find(p => fs.existsSync(p)) || path.join(__dirname, 'preload.cjs')
+@@ -44,8 +72,8 @@ function createWindow() {
+       preload: preloadPath,
+       contextIsolation: true,
+       nodeIntegration: false,
+-      sandbox: false,
+-      webSecurity: false 
++      sandbox: true,
++      webSecurity: true
+     }
+   })
+ 
+@@ -53,6 +81,15 @@ function createWindow() {
+   Menu.setApplicationMenu(null)
+ 
+   win.maximize()
++  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
++  win.webContents.on('will-navigate', (event, url) => {
++    const allowed = VITE_DEV_SERVER_URL
++      ? new URL(url).origin === new URL(VITE_DEV_SERVER_URL).origin
++      : url === pathToFileURL(path.join(RENDERER_DIST, 'index.html')).href
++    if (!allowed) event.preventDefault()
++  })
++  const contents = win.webContents
++  contents.once('destroyed', () => authenticatedUsers.delete(contents.id))
+   if (isDev) win.webContents.openDevTools()
+   if (VITE_DEV_SERVER_URL) {
+     win.loadURL(VITE_DEV_SERVER_URL)
+@@ -107,7 +144,7 @@ function setupDatabaseIPC() {
+   // =========================================================
+   // GESTION DES FICHIERS
+   // =========================================================
+-  ipcMain.handle('save-image-locally', async (_, sourcePath) => {
++  registerProtectedHandler('save-image-locally', async (_, sourcePath) => {
+     if (!sourcePath || sourcePath.startsWith('http')) return sourcePath
+     try {
+       const uploadsDir = path.join(process.env.APP_ROOT, 'uploads')
+@@ -123,44 +160,85 @@ function setupDatabaseIPC() {
+   // =========================================================
+   // GESTION DES UTILISATEURS (USERS) ET AUTHENTIFICATION
+   // =========================================================
+-  const hashPassword = (password: string) => crypto.createHash('sha256').update(password).digest('hex')
+-
+-  ipcMain.handle('login', async (_, data) => {
+-    const { username, password } = data
+-    if (username === 'Abdoo' && password === 'Abdoo.863') {
+-      return { id: 'master-admin', username: 'Abdoo', role: 'SUPER_ADMIN', isActive: true }
++  const PBKDF2_ITERATIONS = 310_000
++  const hashPassword = (password: string) => new Promise<string>((resolve, reject) => {
++    const salt = crypto.randomBytes(16)
++    crypto.pbkdf2(password, salt, PBKDF2_ITERATIONS, 32, 'sha256', (error, derivedKey) => {
++      if (error) return reject(error)
++      resolve(`pbkdf2$${PBKDF2_ITERATIONS}$${salt.toString('hex')}$${derivedKey.toString('hex')}`)
++    })
++  })
++  const verifyPassword = async (password: string, storedHash: string) => {
++    const [scheme, rounds, saltHex, keyHex] = storedHash.split('$')
++    if (scheme === 'pbkdf2' && Number(rounds) >= 100_000 && saltHex && keyHex) {
++      const expected = Buffer.from(keyHex, 'hex')
++      const actual = await new Promise<Buffer>((resolve, reject) => crypto.pbkdf2(password, Buffer.from(saltHex, 'hex'), Number(rounds), expected.length, 'sha256', (error, key) => error ? reject(error) : resolve(key)))
++      return expected.length === actual.length && crypto.timingSafeEqual(expected, actual)
+     }
+-    const user = await prisma.user.findFirst({ where: { username: username.toLowerCase() } })
+-    if (!user) throw new Error("Utilisateur introuvable.")
++    // Migration transparente des hashes SHA-256 historiques après une connexion valide.
++    const legacy = crypto.createHash('sha256').update(password).digest()
++    let expected: Buffer
++    try { expected = Buffer.from(storedHash, 'hex') } catch { return false }
++    return expected.length === legacy.length && crypto.timingSafeEqual(expected, legacy)
++  }
++
++  ipcMain.handle('login', async (event, data) => {
++    const username = typeof data?.username === 'string' ? data.username.trim().toLowerCase() : ''
++    const password = typeof data?.password === 'string' ? data.password : ''
++    if (!username || !password) throw new Error('Identifiant et mot de passe requis.')
++    const user = await prisma.user.findUnique({ where: { username } })
++    if (!user) throw new Error("Identifiant ou mot de passe incorrect.")
+     if (!user.isActive) throw new Error("Ce compte a été désactivé par un administrateur.")
+-    if (user.passwordHash !== hashPassword(password)) throw new Error("Mot de passe incorrect.")
+-    return { id: user.id, username: user.username, role: user.role, isActive: user.isActive }
+-  }) 
+-
+-  ipcMain.handle('get-users', async () => await prisma.user.findMany({ orderBy: { createdAt: 'desc' }, select: { id: true, username: true, role: true, isActive: true, createdAt: true } }))
+-  ipcMain.handle('create-user', async (_, data) => await prisma.user.create({ data: { username: data.username, passwordHash: hashPassword(data.password), role: data.role, isActive: true } }))
+-  ipcMain.handle('update-user', async (_, data) => {
+-    const { id, username, password, role, isActive } = data
++    if (!await verifyPassword(password, user.passwordHash)) throw new Error("Identifiant ou mot de passe incorrect.")
++    if (!user.passwordHash.startsWith('pbkdf2$')) {
++      await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(password) } })
++    }
++    const session = { id: user.id, username: user.username, role: user.role, isActive: user.isActive }
++    authenticatedUsers.set(event.sender.id, session)
++    return session
++  })
++  ipcMain.handle('logout', (event) => { authenticatedUsers.delete(event.sender.id); return true })
++
++  registerProtectedHandler('get-users', async () => await prisma.user.findMany({ orderBy: { createdAt: 'desc' }, select: { id: true, username: true, role: true, isActive: true, createdAt: true } }))
++  registerProtectedHandler('create-user', async (_, data) => {
++    const username = typeof data?.username === 'string' ? data.username.trim().toLowerCase() : ''
++    const password = typeof data?.password === 'string' ? data.password : ''
++    if (!/^[a-z0-9._-]{3,40}$/.test(username) || password.length < 10 || !['SUPER_ADMIN', 'USER', 'USER_VENTE', 'USER_LOCATION'].includes(data?.role)) throw new Error('Données utilisateur invalides. Le mot de passe doit contenir au moins 10 caractères.')
++    return prisma.user.create({ data: { username, passwordHash: await hashPassword(password), role: data.role, isActive: true }, select: { id: true, username: true, role: true, isActive: true, createdAt: true } })
++  })
++  registerProtectedHandler('update-user', async (_, data) => {
++    const { id, username: rawUsername, password, role, isActive } = data || {}
++    const username = typeof rawUsername === 'string' ? rawUsername.trim().toLowerCase() : ''
++    if (typeof id !== 'string' || !/^[a-z0-9._-]{3,40}$/.test(username) || !['SUPER_ADMIN', 'USER', 'USER_VENTE', 'USER_LOCATION'].includes(role) || typeof isActive !== 'boolean') throw new Error('Données utilisateur invalides.')
+     const updateData: any = { username, role, isActive }
+-    if (password && password.trim() !== '') updateData.passwordHash = hashPassword(password)
+-    return await prisma.user.update({ where: { id }, data: updateData })
++    if (password && password.trim() !== '') {
++      if (password.length < 10) throw new Error('Le mot de passe doit contenir au moins 10 caractères.')
++      updateData.passwordHash = await hashPassword(password)
++    }
++    return await prisma.user.update({ where: { id }, data: updateData, select: { id: true, username: true, role: true, isActive: true, createdAt: true } })
+   })
+ 
+   // =========================================================
+   // GESTION DU CATALOGUE ET STOCK
+   // =========================================================
+-  ipcMain.handle('get-products', async () => {
+-    return await prisma.product.findMany({ include: { variants: { include: { stockItems: true } } }, orderBy: { name: 'asc' } })
++  registerProtectedHandler('get-products', async (_, session: AuthenticatedUser) => {
++    const products = await prisma.product.findMany({ include: { variants: { include: { stockItems: true } } }, orderBy: { name: 'asc' } })
++    if (session.role === 'SUPER_ADMIN') return products
++    return products.map((product: any) => ({ ...product, variants: product.variants.map((variant: any) => {
++      const safeVariant = { ...variant }
++      delete safeVariant.purchasePrice
++      return safeVariant
++    }) }))
+   })
+ 
+-  ipcMain.handle('create-product', async (_, data) => {
++  registerProtectedHandler('create-product', async (_, data) => {
+     const { name, type, description } = data
+     let product = await prisma.product.findFirst({ where: { name: name, type: type } })
+     if (!product) product = await prisma.product.create({ data: { name, type, description } })
+     return product
+   })
+ 
+-  ipcMain.handle('create-variant', async (_, data) => {
++  registerProtectedHandler('create-variant', async (_, data) => {
+     const { productId, barcodePrefix, color, size, quantity, stockType, imagePath, purchasePrice, salePrice, rentPrice } = data
+     return await prisma.$transaction(async (tx: any) => {
+       const variant = await tx.productVariant.create({ data: { productId, color, size, purchasePrice, salePrice, rentPrice, priceStatus: 'VALID', imagePath } })
+@@ -173,7 +251,7 @@ function setupDatabaseIPC() {
+     })
+   })
+ 
+-  ipcMain.handle('update-variant', async (_, updateData) => {
++  registerProtectedHandler('update-variant', async (_, updateData) => {
+     const { variantId, purchasePrice, salePrice, rentPrice, imagePath, newQuantity } = updateData
+     return await prisma.$transaction(async (tx: any) => {
+       const variant = await tx.productVariant.update({ where: { id: variantId }, data: { purchasePrice, salePrice, rentPrice, imagePath }, include: { stockItems: true } })
+@@ -197,7 +275,7 @@ function setupDatabaseIPC() {
+     })
+   })
+ 
+-  ipcMain.handle('transfer-stock', async (_, transferData) => {
++  registerProtectedHandler('transfer-stock', async (_, transferData) => {
+     const { variantId, quantity, fromType, toType } = transferData
+     return await prisma.$transaction(async (tx: any) => {
+       const availableItems = await tx.stockItem.findMany({ where: { variantId, stockType: fromType, status: 'AVAILABLE' }, take: quantity })
+@@ -208,7 +286,7 @@ function setupDatabaseIPC() {
+     })
+   })
+ 
+-  ipcMain.handle('get-item-by-barcode', async (_, barcodeText) => {
++  registerProtectedHandler('get-item-by-barcode', async (_, barcodeText) => {
+     let stockItem = await prisma.stockItem.findUnique({ where: { barcode: barcodeText }, include: { variant: { include: { product: true } } } })
+     if (!stockItem) stockItem = await prisma.stockItem.findFirst({ where: { barcode: { startsWith: barcodeText }, status: 'AVAILABLE' }, include: { variant: { include: { product: true } } } })
+     return stockItem
+@@ -217,9 +295,9 @@ function setupDatabaseIPC() {
+   // =========================================================
+   // GESTION DES LOCATIONS (RENTALS)
+   // =========================================================
+-  ipcMain.handle('get-active-rentals', async () => await prisma.reservation.findMany({ where: { status: 'ACTIVE_RENT' }, include: { customer: true, items: { include: { stockItem: { include: { variant: { include: { product: true } } } } } } }, orderBy: { endDate: 'asc' } }))
++  registerProtectedHandler('get-active-rentals', async () => await prisma.reservation.findMany({ where: { status: 'ACTIVE_RENT' }, include: { customer: true, items: { include: { stockItem: { include: { variant: { include: { product: true } } } } } } }, orderBy: { endDate: 'asc' } }))
+   
+-  ipcMain.handle('get-available-rent-stock', async (_, dates) => {
++  registerProtectedHandler('get-available-rent-stock', async (_, dates) => {
+     const { startDate, endDate } = dates || {}
+     if (!startDate || !endDate) return []
+     return await prisma.stockItem.findMany({
+@@ -231,66 +309,112 @@ function setupDatabaseIPC() {
+     })
+   })
+ 
+-  ipcMain.handle('create-rental', async (_, data) => {
++  registerProtectedHandler('create-rental', async (_, data, session: AuthenticatedUser) => {
+     return await prisma.$transaction(async (tx: any) => {
+-      let defaultUser = await tx.user.findFirst()
+-      if (!defaultUser) defaultUser = await tx.user.create({ data: { username: 'admin', passwordHash: '123456', role: 'SUPER_ADMIN' } })
+-      const customer = await tx.customer.upsert({ where: { cin: data.cin }, update: { fullName: data.fullName }, create: { cin: data.cin, fullName: data.fullName, phone: '' } })
++      const startDate = new Date(data?.startDate)
++      const endDate = new Date(data?.endDate)
++      const totalAmount = Number(data?.totalAmount)
++      const advanceAmount = Number(data?.advanceAmount ?? 0)
++      const cin = typeof data?.cin === 'string' ? data.cin.trim().toUpperCase() : ''
++      const fullName = typeof data?.fullName === 'string' ? data.fullName.trim() : ''
++      if (!Number.isFinite(startDate.getTime()) || !Number.isFinite(endDate.getTime()) || endDate <= startDate) throw new Error('La date de retour doit être postérieure à la date de sortie.')
++      if (!Number.isFinite(totalAmount) || totalAmount < 0 || !Number.isFinite(advanceAmount) || advanceAmount < 0 || advanceAmount > totalAmount) throw new Error('Montants de location invalides.')
++      if (!cin || !fullName || typeof data?.stockItemId !== 'string') throw new Error('Les informations du client et de l’article sont requises.')
++      const stockItem = await tx.stockItem.findUnique({ where: { id: data.stockItemId } })
++      if (!stockItem || stockItem.stockType !== 'RENT' || stockItem.status === 'SOLD') throw new Error('Article de location introuvable ou indisponible.')
++      const conflict = await tx.reservationItem.findFirst({ where: {
++        stockItemId: stockItem.id,
++        reservation: { status: { in: ['ACTIVE_RENT', 'RESERVED'] }, startDate: { lt: endDate }, endDate: { gt: startDate } }
++      } })
++      if (conflict) throw new Error('Cet article est déjà réservé pour une partie de cette période.')
++      const customer = await tx.customer.upsert({ where: { cin }, update: { fullName }, create: { cin, fullName, phone: '' } })
++      const status = startDate <= new Date() ? 'ACTIVE_RENT' : 'RESERVED'
+       const reservation = await tx.reservation.create({
+         data: {
+-          reservationNum: `LOC-${Date.now()}`, customerId: customer.id, startDate: new Date(data.startDate), endDate: new Date(data.endDate), totalAmount: Number(data.totalAmount), advanceAmount: Number(data.advanceAmount), remainingAmount: Number(data.totalAmount) - Number(data.advanceAmount), status: 'ACTIVE_RENT', userId: defaultUser.id,
+-          items: { create: [{ stockItemId: data.stockItemId, appliedRentPrice: Number(data.totalAmount) }] }
++          reservationNum: `LOC-${crypto.randomUUID()}`, customerId: customer.id, startDate, endDate, totalAmount, advanceAmount, remainingAmount: totalAmount - advanceAmount, status, userId: session.id,
++          items: { create: [{ stockItemId: stockItem.id, appliedRentPrice: totalAmount }] }
+         }
+       })
+-      await tx.stockItem.update({ where: { id: data.stockItemId }, data: { status: 'RENTED' } })
++      await tx.stockItem.update({ where: { id: stockItem.id }, data: { status: status === 'RESERVED' ? 'RESERVED' : 'RENTED' } })
+       return reservation
+-    })
++    }, { isolationLevel: 'Serializable' })
+   })
+ 
+-  ipcMain.handle('return-rental', async (_, data) => {
++  registerProtectedHandler('return-rental', async (_, data) => {
+     return await prisma.$transaction(async (tx: any) => {
+-      const reservation = await tx.reservation.update({ where: { id: data.reservationId }, data: { status: 'COMPLETED', actualReturnDate: new Date(), totalAmount: { increment: Number(data.lateFee || 0) } } })
+-      await tx.stockItem.update({ where: { id: data.stockItemId }, data: { status: 'AVAILABLE' } })
+-      return reservation
+-    })
++      const reservation = await tx.reservation.findUnique({ where: { id: data?.reservationId }, include: { items: true } })
++      const lateFee = Number(data?.lateFee ?? 0)
++      if (!reservation || reservation.status !== 'ACTIVE_RENT') throw new Error('Location active introuvable.')
++      if (!reservation.items.some((item: any) => item.stockItemId === data?.stockItemId)) throw new Error('L’article ne correspond pas à cette location.')
++      if (!Number.isFinite(lateFee) || lateFee < 0) throw new Error('Montant de retour invalide.')
++      const returned = await tx.reservation.updateMany({ where: { id: reservation.id, status: 'ACTIVE_RENT' }, data: { status: 'COMPLETED', actualReturnDate: new Date(), totalAmount: { increment: lateFee } } })
++      if (returned.count !== 1) throw new Error('Cette location a déjà été clôturée.')
++      const nextReservation = await tx.reservationItem.findFirst({ where: { stockItemId: data.stockItemId, reservation: { status: 'RESERVED', startDate: { gte: new Date() } } } })
++      await tx.stockItem.update({ where: { id: data.stockItemId }, data: { status: nextReservation ? 'RESERVED' : 'AVAILABLE' } })
++      return tx.reservation.findUnique({ where: { id: reservation.id } })
++    }, { isolationLevel: 'Serializable' })
+   })
+ 
+   // =========================================================
+   // CAISSE (POS / VENTES) & HISTORIQUE
+   // =========================================================
+-  ipcMain.handle('create-sale', async (_, data) => {
+-    const { items, totalAmount, discountPercent, advanceAmount, paymentMethod, customer, userId } = data
++  registerProtectedHandler('create-sale', async (_, data, session: AuthenticatedUser) => {
+     return await prisma.$transaction(async (tx: any) => {
+-      let validUserId = userId
+-      if (userId === 'master-admin') {
+-        let defaultAdmin = await tx.user.findFirst()
+-        if (!defaultAdmin) defaultAdmin = await tx.user.create({ data: { username: 'System', passwordHash: '123456', role: 'SUPER_ADMIN' } })
+-        validUserId = defaultAdmin.id
++      const items = Array.isArray(data?.items) ? data.items : []
++      const discountPercent = Number(data?.discountPercent ?? 0)
++      const paymentMethod = data?.paymentMethod
++      const advanceAmount = Number(data?.advanceAmount ?? 0)
++      if (items.length === 0) throw new Error('Le panier est vide.')
++      if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) throw new Error('Pourcentage de remise invalide.')
++      if (!['CASH', 'TPE', 'ON_DELIVERY'].includes(paymentMethod)) throw new Error('Mode de paiement invalide.')
++
++      const canonicalItems: Array<{ stock: any; price: number }> = []
++      for (const item of items) {
++        if (typeof item?.barcode !== 'string') throw new Error('Article du panier invalide.')
++        const stock = await tx.stockItem.findUnique({ where: { barcode: item.barcode }, include: { variant: true } })
++        if (!stock || stock.status !== 'AVAILABLE') throw new Error(`L’article ${item.barcode} n’est plus disponible.`)
++        if (item.stockType !== stock.stockType) throw new Error(`Le type de stock de ${item.barcode} est invalide.`)
++        const price = stock.stockType === 'SALE' ? stock.variant.salePrice : stock.variant.rentPrice
++        if (typeof price !== 'number' || !Number.isFinite(price) || price < 0) throw new Error(`Prix non défini pour l’article ${item.barcode}.`)
++        canonicalItems.push({ stock, price })
+       }
+-      let customerId = customer?.id || null
+-      if (!customerId && customer && customer.fullName) {
+-        const newCustomer = await tx.customer.create({ data: { fullName: customer.fullName, phone: customer.phone || '', email: customer.email || '', city: customer.city || '' } })
++      const subtotal = canonicalItems.reduce((sum, item) => sum + item.price, 0)
++      const finalAmount = subtotal * (1 - discountPercent / 100)
++      if (paymentMethod === 'ON_DELIVERY' && (!Number.isFinite(advanceAmount) || advanceAmount < 0 || advanceAmount > finalAmount)) throw new Error('Avance invalide.')
++
++      let customerId = data?.customer?.id || null
++      if (customerId && !await tx.customer.findUnique({ where: { id: customerId } })) throw new Error('Client introuvable.')
++      if (!customerId && typeof data?.customer?.fullName === 'string' && data.customer.fullName.trim()) {
++        const newCustomer = await tx.customer.create({ data: { fullName: data.customer.fullName.trim(), phone: data.customer.phone || '', email: data.customer.email || '', city: data.customer.city || '' } })
+         customerId = newCustomer.id
+       }
+-      const finalAmt = Number(totalAmount) * (1 - (Number(discountPercent) / 100))
+-      const remainAmt = paymentMethod === 'ON_DELIVERY' ? finalAmt - Number(advanceAmount) : 0
++      if (paymentMethod === 'ON_DELIVERY' && !customerId) throw new Error('Un client doit être associé à une vente à la livraison.')
++
++      const remainingAmount = paymentMethod === 'ON_DELIVERY' ? finalAmount - advanceAmount : 0
+       const sale = await tx.sale.create({
+         data: {
+-          ticketNumber: `VNT-${Date.now()}`, totalAmount: Number(totalAmount), discountPercent: Number(discountPercent), discountAmount: Number(totalAmount) - finalAmt, finalAmount: finalAmt, advanceAmount: paymentMethod === 'ON_DELIVERY' ? Number(advanceAmount) : finalAmt, remainingAmount: Math.max(0, remainAmt), paymentMethod: paymentMethod, status: paymentMethod === 'ON_DELIVERY' ? 'PENDING_DELIVERY' : 'COMPLETED', userId: validUserId, customerId: customerId,
+-          items: { create: items.map((item: any) => ({ stockItem: { connect: { barcode: item.barcode } }, appliedPrice: item.price })) }
++          ticketNumber: `VNT-${crypto.randomUUID()}`, totalAmount: subtotal, discountPercent, discountAmount: subtotal - finalAmount,
++          finalAmount, advanceAmount: paymentMethod === 'ON_DELIVERY' ? advanceAmount : finalAmount,
++          remainingAmount: Math.max(0, remainingAmount), paymentMethod,
++          status: paymentMethod === 'ON_DELIVERY' ? 'PENDING_DELIVERY' : 'COMPLETED', userId: session.id, customerId,
++          items: { create: canonicalItems.map(({ stock, price }) => ({ stockItemId: stock.id, appliedPrice: price })) }
+         }
+       })
+-      for (const item of items) await tx.stockItem.update({ where: { barcode: item.barcode }, data: { status: item.stockType === 'SALE' ? 'SOLD' : 'RENTED' } })
++      for (const { stock } of canonicalItems) {
++        const updated = await tx.stockItem.updateMany({ where: { id: stock.id, status: 'AVAILABLE' }, data: { status: stock.stockType === 'SALE' ? 'SOLD' : 'RENTED' } })
++        if (updated.count !== 1) throw new Error(`L’article ${stock.barcode} vient d’être pris par une autre opération.`)
++      }
+       return sale
+-    })
++    }, { isolationLevel: 'Serializable' })
+   })
+ 
+-  ipcMain.handle('get-sales', async () => await prisma.sale.findMany({ orderBy: { createdAt: 'desc' }, include: { user: true, customer: true, items: { include: { stockItem: { include: { variant: { include: { product: true } } } } } } } }))
++  registerProtectedHandler('get-sales', async () => await prisma.sale.findMany({ orderBy: { createdAt: 'desc' }, include: { user: true, customer: true, items: { include: { stockItem: { include: { variant: { include: { product: true } } } } } } } }))
+ 
+-  ipcMain.handle('update-sale-status', async (_, data) => {
++  registerProtectedHandler('update-sale-status', async (_, data) => {
+     return await prisma.$transaction(async (tx: any) => {
+       const sale = await tx.sale.findUnique({ where: { id: data.saleId }, include: { items: true } })
+       if (!sale) throw new Error("Vente introuvable")
++      if (sale.status !== 'PENDING_DELIVERY') throw new Error('Seules les ventes en attente de livraison peuvent être modifiées.')
+       if (data.action === 'VALIDATE') return await tx.sale.update({ where: { id: data.saleId }, data: { status: 'COMPLETED', remainingAmount: 0 } })
+       if (data.action === 'CANCEL') {
+         const updatedSale = await tx.sale.update({ where: { id: data.saleId }, data: { status: 'CANCELLED' } })
+@@ -303,8 +427,8 @@ function setupDatabaseIPC() {
+ // =========================================================
+   // TABLEAU DE BORD ET RAPPORTS
+   // =========================================================
+-  ipcMain.handle('get-dashboard-stats', async (_, data) => {
+-    const { userId, role } = data || {}
++  registerProtectedHandler('get-dashboard-stats', async (_, _data, session: AuthenticatedUser) => {
++    const { id: userId, role } = session
+     const today = new Date(); today.setHours(0, 0, 0, 0)
+     const salesWhere = role === 'SUPER_ADMIN' ? {} : { userId: userId }
+     
+@@ -323,7 +447,7 @@ function setupDatabaseIPC() {
+     }
+   })
+ 
+-  ipcMain.handle('get-reports-data', async (_, data) => {
++  registerProtectedHandler('get-reports-data', async (_, data) => {
+     const { startDate, endDate, userId } = data
+     // 🔴 AJOUT : On inclut les CANCELLED dans la recherche
+     let whereClause: any = { status: { in: ['COMPLETED', 'PENDING_DELIVERY', 'CANCELLED'] } }
+@@ -335,28 +459,28 @@ function setupDatabaseIPC() {
+     }
+   })
+ 
+-  ipcMain.handle('get-missing-purchase-prices', async () => await prisma.productVariant.findMany({ where: { OR: [{ purchasePrice: null }, { purchasePrice: 0 }] }, include: { product: true } }))
++  registerProtectedHandler('get-missing-purchase-prices', async () => await prisma.productVariant.findMany({ where: { OR: [{ purchasePrice: null }, { purchasePrice: 0 }] }, include: { product: true } }))
+ 
+   // =========================================================
+   // CRUD : CATÉGORIES & TISSUS & CLIENTS (PARAMÈTRES)
+   // =========================================================
+-  ipcMain.handle('get-categories', async () => await prisma.category.findMany({ orderBy: { name: 'asc' } }))
+-  ipcMain.handle('add-category', async (_, name) => await prisma.category.create({ data: { name } }))
+-  ipcMain.handle('delete-category', async (_, id) => await prisma.category.delete({ where: { id } }))
++  registerProtectedHandler('get-categories', async () => await prisma.category.findMany({ orderBy: { name: 'asc' } }))
++  registerProtectedHandler('add-category', async (_, name) => await prisma.category.create({ data: { name } }))
++  registerProtectedHandler('delete-category', async (_, id) => await prisma.category.delete({ where: { id } }))
+ 
+-  ipcMain.handle('get-fabrics', async () => await prisma.fabric.findMany({ orderBy: { name: 'asc' } }))
+-  ipcMain.handle('add-fabric', async (_, name) => await prisma.fabric.create({ data: { name } }))
+-  ipcMain.handle('delete-fabric', async (_, id) => await prisma.fabric.delete({ where: { id } }))
++  registerProtectedHandler('get-fabrics', async () => await prisma.fabric.findMany({ orderBy: { name: 'asc' } }))
++  registerProtectedHandler('add-fabric', async (_, name) => await prisma.fabric.create({ data: { name } }))
++  registerProtectedHandler('delete-fabric', async (_, id) => await prisma.fabric.delete({ where: { id } }))
+ 
+-  ipcMain.handle('get-customers', async () => await prisma.customer.findMany({ orderBy: { fullName: 'asc' } }))
+-  ipcMain.handle('add-customer', async (_, data) => await prisma.customer.create({ data: { fullName: data.fullName, phone: data.phone || '', email: data.email || '', city: data.city || '', cin: data.cin || null } }))
+-  ipcMain.handle('update-customer', async (_, data) => { const { id, ...rest } = data; return await prisma.customer.update({ where: { id }, data: rest }) })
+-  ipcMain.handle('delete-customer', async (_, id) => await prisma.customer.delete({ where: { id } }))
++  registerProtectedHandler('get-customers', async () => await prisma.customer.findMany({ orderBy: { fullName: 'asc' } }))
++  registerProtectedHandler('add-customer', async (_, data) => await prisma.customer.create({ data: { fullName: data.fullName, phone: data.phone || '', email: data.email || '', city: data.city || '', cin: data.cin || null } }))
++  registerProtectedHandler('update-customer', async (_, data) => { const { id, ...rest } = data; return await prisma.customer.update({ where: { id }, data: rest }) })
++  registerProtectedHandler('delete-customer', async (_, id) => await prisma.customer.delete({ where: { id } }))
+ 
+   // =========================================================
+   // GESTION DU PROFIL DE L'ENTREPRISE
+   // =========================================================
+-  ipcMain.handle('get-company', async () => {
++  registerProtectedHandler('get-company', async () => {
+     let company = await prisma.companySettings.findUnique({ where: { id: "1" } })
+     if (!company) {
+       company = await prisma.companySettings.create({ data: { id: "1", name: "Ma Boutique", message: "Merci de votre visite !" } })
+@@ -364,7 +488,7 @@ function setupDatabaseIPC() {
+     return company
+   })
+ 
+-  ipcMain.handle('update-company', async (_, data) => {
++  registerProtectedHandler('update-company', async (_, data) => {
+     return await prisma.companySettings.upsert({
+       where: { id: "1" },
+       update: data,
+diff --git a/electron/preload.ts b/electron/preload.ts
+index ea4b1e2..6c97dd9 100644
+--- a/electron/preload.ts
++++ b/electron/preload.ts
+@@ -11,6 +11,7 @@ try {
+     // AUTHENTIFICATION & UTILISATEURS
+     // ==========================================
+     login: (credentials: any) => ipcRenderer.invoke('login', credentials),
++    logout: () => ipcRenderer.invoke('logout'),
+     getUsers: () => ipcRenderer.invoke('get-users'),
+     createUser: (data: any) => ipcRenderer.invoke('create-user', data),
+     updateUser: (data: any) => ipcRenderer.invoke('update-user', data),
+diff --git a/index.html b/index.html
+index d8cef41..e6667fe 100644
+--- a/index.html
++++ b/index.html
+@@ -1,9 +1,9 @@
+ <!doctype html>
+-<html lang="en">
++<html lang="fr">
+   <head>
+     <meta charset="UTF-8" />
+-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
++    <meta name="description" content="Gestion des ventes, locations et stocks de caftans." />
+     <title>Caftan Store Manager</title>
+   </head>
+   <body>
+diff --git a/src/App.tsx b/src/App.tsx
+index 4f7fbf1..2ed9546 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -27,10 +27,8 @@ const MenuIcons = {
+ }
+ 
+ export default function App() {
+-  const [currentUser, setCurrentUser] = useState<any>(() => {
+-    const savedUser = sessionStorage.getItem('caftan_current_user')
+-    return savedUser ? JSON.parse(savedUser) : null
+-  })
++  // A renderer-stored identity is display data only; it must never restore an IPC session.
++  const [currentUser, setCurrentUser] = useState<any>(null)
+   
+   const [currentScreen, setCurrentScreen] = useState('dashboard')
+   const [isSidebarOpen, setIsSidebarOpen] = useState(true)
+@@ -41,6 +39,7 @@ export default function App() {
+   }
+ 
+   const handleLogout = () => {
++    void (window as any).api.logout()
+     setCurrentUser(null)
+     sessionStorage.removeItem('caftan_current_user')
+     setCurrentScreen('dashboard')
+diff --git a/src/screens/RentalsScreen.tsx b/src/screens/RentalsScreen.tsx
+index 4d4382a..0bb65f6 100644
+--- a/src/screens/RentalsScreen.tsx
++++ b/src/screens/RentalsScreen.tsx
+@@ -142,13 +142,8 @@ export default function RentalsScreen() {
+   // ==========================================
+   const openReturnModal = (rental: any) => {
+     setSelectedRental(rental); setConfirmCin('');
+-    const expectedReturn = new Date(rental.endDate)
+-    const today = new Date()
+-    today.setHours(0, 0, 0, 0); expectedReturn.setHours(0, 0, 0, 0)
+-    const diffTime = today.getTime() - expectedReturn.getTime()
+-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+-    
+-    setLateFee(diffDays > 0 ? diffDays * 50 : 0) // 50 DH de pénalité par jour par défaut
++    // Aucun tarif de retard n’est présumé : le montant reste à zéro jusqu’à saisie explicite.
++    setLateFee(0)
+     setIsReturnModalOpen(true)
+   }
+ 
+-- 
+2.43.0
+
+
+From 96491737a896e3121c0cd3cf9778913ea1181b6a Mon Sep 17 00:00:00 2001
+From: "a.souirite" <a.souirite@gmail.com>
+Date: Mon, 12 Oct 2026 15:37:58 +0000
+Subject: [PATCH 2/2] =?UTF-8?q?docs:=20ajouter=20le=20rapport=20d=E2=80=99?=
+ =?UTF-8?q?audit?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ AUDIT_REPORT.md | 127 ++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 127 insertions(+)
+ create mode 100644 AUDIT_REPORT.md
+
+diff --git a/AUDIT_REPORT.md b/AUDIT_REPORT.md
+new file mode 100644
+index 0000000..8f4b490
+--- /dev/null
++++ b/AUDIT_REPORT.md
+@@ -0,0 +1,127 @@
++# Audit et améliorations — plateforme Caftan
++
++**Dépôt :** [souiria/Caftan](https://github.com/souiria/Caftan)
++**Branche de travail :** `dev` — [ouvrir la branche distante](https://github.com/souiria/Caftan/tree/dev)
++**Commit local :** `d6eaea48d6843a48f5f0eb8b3544af6d4519218b` — `fix: sécuriser les sessions et transactions`
++**État :** commit créé localement sur `dev`; pas encore poussé.
++
++## 1. Résumé de l’architecture
++
++- Application de bureau Electron, avec renderer React 18 et TypeScript, bundlé par Vite.
++- Processus principal Electron en TypeScript; échanges renderer/main via `contextBridge` et `ipcRenderer.invoke`.
++- SQLite embarqué, accès ORM Prisma 5.21.1, schéma dans `prisma/schema.prisma`.
++- Parcours présents : connexion/utilisateurs, catalogue et variantes, inventaire par article/code-barres, caisse/ventes, réservations et retours de location, clients, rapports et configuration de l’entreprise.
++- Ce dépôt est un outil de gestion/caisse de bureau, et non une boutique e-commerce web avec paiement en ligne. Aucun fournisseur de paiement n’est configuré.
++- Le dépôt suit aussi une base SQLite de développement et des images téléversées; `package.json` embarque la base dans l’application distribuée.
++
++## 2. État Git observé
++
++- Le brief parle de `master`, mais le dépôt distant observé n’a **pas** de branche `master`. Les seules branches distantes étaient `main` et `dev`, toutes deux à `19652ebc7dcebde6ca4150e14d8753df5fc36b1d` au moment de l’inspection.
++- J’ai créé la branche locale `dev` depuis `origin/dev`; aucun commit existant de cette branche n’a été écrasé.
++- `main` est restée inchangée. Aucun push ni déploiement n’a été effectué.
++- Le push n’a pas été exécuté, car l’autorisation GitHub n’a pas été activée pour cette tâche. Le commit `d6eaea4` est uniquement dans le clone local.
++
++## 3. Constats d’audit priorisés
++
++### Critiques / élevées
++
++1. **Authentification contournable :** le processus principal acceptait un identifiant/mot de passe administrateur codé en dur, indépendamment des comptes enregistrés.
++2. **Privilèges non vérifiés côté backend :** les rôles étaient surtout masqués dans l’interface; les handlers IPC n’exigeaient pas de session et faisaient confiance aux identifiants/rôles transmis par le renderer.
++3. **Hashes de mots de passe faibles :** les nouveaux hashes reposaient sur SHA-256 non salé.
++4. **Réservations concurrentes :** la disponibilité était contrôlée dans l’écran de sélection, mais `create-rental` ne revalidait pas le chevauchement des réservations.
++5. **Caisse manipulable côté renderer :** montant total, prix et statuts d’articles provenaient des valeurs envoyées par le renderer, sans recalcul complet à partir du stock et des tarifs en base.
++6. **Configuration Electron permissive :** `webSecurity` était désactivé; le sandbox n’était pas activé et la navigation externe n’était pas refusée.
++7. **Secrets d’amorçage :** certains parcours créaient à la volée des comptes administrateur avec mot de passe connu (`123456`) si la base était vide.
++
++### Importantes
++
++- Les retours de location ne vérifiaient pas suffisamment que l’article appartenait à la réservation ciblée; une action pouvait libérer un article sans lien correct.
++- Un frais automatique de retard de 50 DH/jour était calculé par l’interface alors que le dépôt ne définit aucune politique correspondante.
++- Les prix d’achat, prévus comme masqués aux utilisateurs ordinaires, étaient quand même renvoyés par le handler catalogue.
++- La branche distante `dev` existait déjà; elle n’a donc pas été recréée.
++- Aucun script de test automatisé ni suite de tests n’est fourni.
++
++### Dette et limites constatées
++
++- `README.md` est encore le README générique de Vite, et ne documente pas l’application.
++- Pas de migrations Prisma versionnées visibles; le projet utilise `prisma db push`.
++- La base `prisma/dev.db` est suivie dans Git et embarquée au packaging, avec des utilisateurs et données applicatives. Il faut confirmer si ces données sont des fixtures ou des données opérationnelles avant de modifier le processus d’amorçage ou de distribution.
++- `npm audit` sur l’arbre complet relève **27 vulnérabilités** : 1 critique, 21 élevées, 5 modérées. Les mises à jour proposées impliquent des versions majeures de composants de build et d’Electron; elles n’ont pas été appliquées sans migration et tests de compatibilité. `npm audit --omit=dev` n’a trouvé aucune vulnérabilité dans les dépendances de production répertoriées, mais Electron est en `devDependencies` tout en étant livré dans le binaire.
++
++## 4. Changements effectués
++
++- **`electron/main.ts`**
++  - Retrait du compte admin codé en dur et des créations de comptes de secours.
++  - Mise en place de sessions liées à l’identifiant de la fenêtre Electron, de contrôles d’authentification sur les handlers IPC, d’un canal de déconnexion, et de vérification du statut/rôle du compte depuis la base à chaque appel protégé.
++  - Autorisation administrateur côté processus principal pour la gestion des utilisateurs, produits/prix/stock, rapports, listes, profil d’entreprise et changements de statut des ventes.
++  - Passage à PBKDF2 salé (310 000 itérations); les anciens hashes SHA-256 restent vérifiables et sont migrés vers le nouveau format après une connexion valide.
++  - Masquage de `purchasePrice` dans la réponse catalogue destinée aux rôles non-administrateurs; exclusion des hashes des réponses CRUD utilisateur.
++  - Validation de la période, des montants, de l’article et des chevauchements de réservation côté serveur; création dans une transaction SQLite sérialisable, avec numéros de réservation non prévisibles.
++  - Retours locatifs liés à la réservation/article correspondants, anti-double-clôture et préservation d’une prochaine réservation future.
++  - Recalcul serveur des ventes à partir des tarifs et statuts réels en base; validation remises, modes de paiement, avances et client; mise à jour conditionnelle du stock dans une transaction sérialisable.
++  - Refus de modifier une vente qui n’est pas en attente de livraison.
++  - `webSecurity` et sandbox Electron activés; fenêtres externes refusées et navigation principale limitée à l’origine de développement ou à la page locale attendue.
++- **`electron/preload.ts`** : ajout de l’API de déconnexion.
++- **`src/App.tsx`** : une identité conservée dans `sessionStorage` ne restaure plus une session privilégiée; déconnexion propagée au processus principal.
++- **`src/screens/RentalsScreen.tsx`** : suppression du frais automatique non documenté; le frais reste à zéro tant qu’un montant explicite n’est pas saisi.
++- **`index.html`** : langue déclarée `fr`, suppression du favicon Vite et ajout d’une description française.
++
++## 5. Base de données et règles métier
++
++- **Aucun changement de schéma ni migration**; compatibilité des tables existantes préservée.
++- Aucun produit, tarif, utilisateur ou stock fictif n’a été ajouté.
++- La disponibilité exclut les périodes qui se chevauchent selon les bornes existantes (`startDate < fin` et `endDate > début`).
++- Les montants de location restent fournis par le parcours existant : le dépôt ne définit pas de règle tarifaire liée au nombre de jours, de dépôt, de pénalité, d’annulation ou de paiement. Ces politiques restent à confirmer par l’entreprise.
++
++## 6. Vérifications exécutées
++
++| Vérification | Résultat |
++|---|---|
++| `npm ci` | Réussi; avertissements de dépendances obsolètes, 27 vulnérabilités relevées par npm audit complet. |
++| `npx tsc --noEmit` | Réussi après les changements. |
++| `npx prisma validate` | Réussi. |
++| Transaction SQLite `Serializable` et requête relationnelle de chevauchement sur une copie de `dev.db` | Réussies; aucun changement à la base source. |
++| `npm run build` (TypeScript, Vite, packaging Electron Linux x64) | Compilation renderer et processus principal réussie; packaging Linux généré dans `release/linux-unpacked`. |
++| `npx eslint electron/main.ts electron/preload.ts src/App.tsx src/screens/RentalsScreen.tsx` | Échec : 57 erreurs actuelles, principalement `any` explicites et règles `prefer-const`; le dépôt n’a pas de script lint ni de suite de tests. |
++| Tests GUI / parcours bout-en-bout | Non exécutés dans cet environnement; aucun test automatisé n’est fourni. |
++| Git | Diff vérifié (`git diff --check`); fichiers générés Prisma exclus du commit. `main` intacte. |
++
++Le test SQLite a été exécuté sur `/tmp/caftan-runtime-test.db`, copie temporaire de la base du dépôt, et non sur une base de production.
++
++## 7. Points restant à traiter
++
++1. Autoriser l’accès GitHub puis pousser le commit local `d6eaea4` sur `origin/dev`; le lien distant de la branche ne montrera pas encore ces changements tant que le push n’a pas eu lieu.
++2. Ajouter des tests automatisés sur les ventes, les conflits de location, les rôles et les retours, y compris un essai concurrent multi-requête.
++3. Remplacer progressivement les types `any` et corriger le lint; examiner ensuite l’actualisation majeure d’Electron/Vite et des outils de packaging à partir des avis npm.
++4. Clarifier les politiques de location et le traitement des données présentes dans `prisma/dev.db`; concevoir l’onboarding initial avant de retirer cette base embarquée.
++5. Valider le chargement d’images locales avec `webSecurity` activé sur Windows/macOS : le build Linux passe, mais le parcours image n’a pas été vérifié visuellement.
++
++## 8. Lancer localement
++
++Depuis la racine du dépôt :
++
++```bash
++npm ci
++npm run db:generate
++npm run dev
++```
++
++Le mode développement lance Vite et le processus Electron configuré par le plugin. Pour empaqueter la version Linux x64 :
++
++```bash
++npm run build
++```
++
++Utiliser un compte déjà provisionné dans la base locale; aucun mot de passe par défaut ou accès administrateur de secours n’est désormais créé par le code.
++
++## 9. Publication différée
++
++Après autorisation GitHub et vérification qu’`origin/dev` n’a pas avancé :
++
++```bash
++git fetch origin
++git log --oneline origin/dev..dev
++git push origin dev
++```
++
++Ne pas fusionner dans `main` (ni dans `master`, branche absente) sans autorisation distincte.
+-- 
+2.43.0
+

@@ -25,5 +25,6 @@ dist-ssr
 release/
 dist-electron/
 dist/
-uploads/ 
- 
+test/
+uploads/*.rar
+*.patch

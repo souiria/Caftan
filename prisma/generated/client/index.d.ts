@@ -10242,12 +10242,14 @@ export namespace Prisma {
     totalAmount: number | null
     advanceAmount: number | null
     remainingAmount: number | null
+    cautionAmount: number | null
   }
 
   export type ReservationSumAggregateOutputType = {
     totalAmount: number | null
     advanceAmount: number | null
     remainingAmount: number | null
+    cautionAmount: number | null
   }
 
   export type ReservationMinAggregateOutputType = {
@@ -10260,6 +10262,8 @@ export namespace Prisma {
     totalAmount: number | null
     advanceAmount: number | null
     remainingAmount: number | null
+    cautionAmount: number | null
+    cautionType: string | null
     status: string | null
     userId: string | null
     createdAt: Date | null
@@ -10275,6 +10279,8 @@ export namespace Prisma {
     totalAmount: number | null
     advanceAmount: number | null
     remainingAmount: number | null
+    cautionAmount: number | null
+    cautionType: string | null
     status: string | null
     userId: string | null
     createdAt: Date | null
@@ -10290,6 +10296,8 @@ export namespace Prisma {
     totalAmount: number
     advanceAmount: number
     remainingAmount: number
+    cautionAmount: number
+    cautionType: number
     status: number
     userId: number
     createdAt: number
@@ -10301,12 +10309,14 @@ export namespace Prisma {
     totalAmount?: true
     advanceAmount?: true
     remainingAmount?: true
+    cautionAmount?: true
   }
 
   export type ReservationSumAggregateInputType = {
     totalAmount?: true
     advanceAmount?: true
     remainingAmount?: true
+    cautionAmount?: true
   }
 
   export type ReservationMinAggregateInputType = {
@@ -10319,6 +10329,8 @@ export namespace Prisma {
     totalAmount?: true
     advanceAmount?: true
     remainingAmount?: true
+    cautionAmount?: true
+    cautionType?: true
     status?: true
     userId?: true
     createdAt?: true
@@ -10334,6 +10346,8 @@ export namespace Prisma {
     totalAmount?: true
     advanceAmount?: true
     remainingAmount?: true
+    cautionAmount?: true
+    cautionType?: true
     status?: true
     userId?: true
     createdAt?: true
@@ -10349,6 +10363,8 @@ export namespace Prisma {
     totalAmount?: true
     advanceAmount?: true
     remainingAmount?: true
+    cautionAmount?: true
+    cautionType?: true
     status?: true
     userId?: true
     createdAt?: true
@@ -10451,6 +10467,8 @@ export namespace Prisma {
     totalAmount: number
     advanceAmount: number
     remainingAmount: number
+    cautionAmount: number
+    cautionType: string | null
     status: string
     userId: string
     createdAt: Date
@@ -10485,6 +10503,8 @@ export namespace Prisma {
     totalAmount?: boolean
     advanceAmount?: boolean
     remainingAmount?: boolean
+    cautionAmount?: boolean
+    cautionType?: boolean
     status?: boolean
     userId?: boolean
     createdAt?: boolean
@@ -10504,6 +10524,8 @@ export namespace Prisma {
     totalAmount?: boolean
     advanceAmount?: boolean
     remainingAmount?: boolean
+    cautionAmount?: boolean
+    cautionType?: boolean
     status?: boolean
     userId?: boolean
     createdAt?: boolean
@@ -10521,6 +10543,8 @@ export namespace Prisma {
     totalAmount?: boolean
     advanceAmount?: boolean
     remainingAmount?: boolean
+    cautionAmount?: boolean
+    cautionType?: boolean
     status?: boolean
     userId?: boolean
     createdAt?: boolean
@@ -10554,6 +10578,8 @@ export namespace Prisma {
       totalAmount: number
       advanceAmount: number
       remainingAmount: number
+      cautionAmount: number
+      cautionType: string | null
       status: string
       userId: string
       createdAt: Date
@@ -10962,6 +10988,8 @@ export namespace Prisma {
     readonly totalAmount: FieldRef<"Reservation", 'Float'>
     readonly advanceAmount: FieldRef<"Reservation", 'Float'>
     readonly remainingAmount: FieldRef<"Reservation", 'Float'>
+    readonly cautionAmount: FieldRef<"Reservation", 'Float'>
+    readonly cautionType: FieldRef<"Reservation", 'String'>
     readonly status: FieldRef<"Reservation", 'String'>
     readonly userId: FieldRef<"Reservation", 'String'>
     readonly createdAt: FieldRef<"Reservation", 'DateTime'>
@@ -14927,6 +14955,8 @@ export namespace Prisma {
     email: string | null
     ice: string | null
     message: string | null
+    rentalConditions: string | null
+    updatedAt: Date | null
   }
 
   export type CompanySettingsMaxAggregateOutputType = {
@@ -14937,6 +14967,8 @@ export namespace Prisma {
     email: string | null
     ice: string | null
     message: string | null
+    rentalConditions: string | null
+    updatedAt: Date | null
   }
 
   export type CompanySettingsCountAggregateOutputType = {
@@ -14947,6 +14979,8 @@ export namespace Prisma {
     email: number
     ice: number
     message: number
+    rentalConditions: number
+    updatedAt: number
     _all: number
   }
 
@@ -14959,6 +14993,8 @@ export namespace Prisma {
     email?: true
     ice?: true
     message?: true
+    rentalConditions?: true
+    updatedAt?: true
   }
 
   export type CompanySettingsMaxAggregateInputType = {
@@ -14969,6 +15005,8 @@ export namespace Prisma {
     email?: true
     ice?: true
     message?: true
+    rentalConditions?: true
+    updatedAt?: true
   }
 
   export type CompanySettingsCountAggregateInputType = {
@@ -14979,6 +15017,8 @@ export namespace Prisma {
     email?: true
     ice?: true
     message?: true
+    rentalConditions?: true
+    updatedAt?: true
     _all?: true
   }
 
@@ -15062,6 +15102,8 @@ export namespace Prisma {
     email: string | null
     ice: string | null
     message: string | null
+    rentalConditions: string | null
+    updatedAt: Date
     _count: CompanySettingsCountAggregateOutputType | null
     _min: CompanySettingsMinAggregateOutputType | null
     _max: CompanySettingsMaxAggregateOutputType | null
@@ -15089,6 +15131,8 @@ export namespace Prisma {
     email?: boolean
     ice?: boolean
     message?: boolean
+    rentalConditions?: boolean
+    updatedAt?: boolean
   }, ExtArgs["result"]["companySettings"]>
 
   export type CompanySettingsSelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
@@ -15099,6 +15143,8 @@ export namespace Prisma {
     email?: boolean
     ice?: boolean
     message?: boolean
+    rentalConditions?: boolean
+    updatedAt?: boolean
   }, ExtArgs["result"]["companySettings"]>
 
   export type CompanySettingsSelectScalar = {
@@ -15109,6 +15155,8 @@ export namespace Prisma {
     email?: boolean
     ice?: boolean
     message?: boolean
+    rentalConditions?: boolean
+    updatedAt?: boolean
   }
 
 
@@ -15123,6 +15171,8 @@ export namespace Prisma {
       email: string | null
       ice: string | null
       message: string | null
+      rentalConditions: string | null
+      updatedAt: Date
     }, ExtArgs["result"]["companySettings"]>
     composites: {}
   }
@@ -15523,6 +15573,8 @@ export namespace Prisma {
     readonly email: FieldRef<"CompanySettings", 'String'>
     readonly ice: FieldRef<"CompanySettings", 'String'>
     readonly message: FieldRef<"CompanySettings", 'String'>
+    readonly rentalConditions: FieldRef<"CompanySettings", 'String'>
+    readonly updatedAt: FieldRef<"CompanySettings", 'DateTime'>
   }
     
 
@@ -15931,6 +15983,8 @@ export namespace Prisma {
     totalAmount: 'totalAmount',
     advanceAmount: 'advanceAmount',
     remainingAmount: 'remainingAmount',
+    cautionAmount: 'cautionAmount',
+    cautionType: 'cautionType',
     status: 'status',
     userId: 'userId',
     createdAt: 'createdAt'
@@ -15985,7 +16039,9 @@ export namespace Prisma {
     phone: 'phone',
     email: 'email',
     ice: 'ice',
-    message: 'message'
+    message: 'message',
+    rentalConditions: 'rentalConditions',
+    updatedAt: 'updatedAt'
   };
 
   export type CompanySettingsScalarFieldEnum = (typeof CompanySettingsScalarFieldEnum)[keyof typeof CompanySettingsScalarFieldEnum]
@@ -16604,6 +16660,8 @@ export namespace Prisma {
     totalAmount?: FloatFilter<"Reservation"> | number
     advanceAmount?: FloatFilter<"Reservation"> | number
     remainingAmount?: FloatFilter<"Reservation"> | number
+    cautionAmount?: FloatFilter<"Reservation"> | number
+    cautionType?: StringNullableFilter<"Reservation"> | string | null
     status?: StringFilter<"Reservation"> | string
     userId?: StringFilter<"Reservation"> | string
     createdAt?: DateTimeFilter<"Reservation"> | Date | string
@@ -16622,6 +16680,8 @@ export namespace Prisma {
     totalAmount?: SortOrder
     advanceAmount?: SortOrder
     remainingAmount?: SortOrder
+    cautionAmount?: SortOrder
+    cautionType?: SortOrderInput | SortOrder
     status?: SortOrder
     userId?: SortOrder
     createdAt?: SortOrder
@@ -16643,6 +16703,8 @@ export namespace Prisma {
     totalAmount?: FloatFilter<"Reservation"> | number
     advanceAmount?: FloatFilter<"Reservation"> | number
     remainingAmount?: FloatFilter<"Reservation"> | number
+    cautionAmount?: FloatFilter<"Reservation"> | number
+    cautionType?: StringNullableFilter<"Reservation"> | string | null
     status?: StringFilter<"Reservation"> | string
     userId?: StringFilter<"Reservation"> | string
     createdAt?: DateTimeFilter<"Reservation"> | Date | string
@@ -16661,6 +16723,8 @@ export namespace Prisma {
     totalAmount?: SortOrder
     advanceAmount?: SortOrder
     remainingAmount?: SortOrder
+    cautionAmount?: SortOrder
+    cautionType?: SortOrderInput | SortOrder
     status?: SortOrder
     userId?: SortOrder
     createdAt?: SortOrder
@@ -16684,6 +16748,8 @@ export namespace Prisma {
     totalAmount?: FloatWithAggregatesFilter<"Reservation"> | number
     advanceAmount?: FloatWithAggregatesFilter<"Reservation"> | number
     remainingAmount?: FloatWithAggregatesFilter<"Reservation"> | number
+    cautionAmount?: FloatWithAggregatesFilter<"Reservation"> | number
+    cautionType?: StringNullableWithAggregatesFilter<"Reservation"> | string | null
     status?: StringWithAggregatesFilter<"Reservation"> | string
     userId?: StringWithAggregatesFilter<"Reservation"> | string
     createdAt?: DateTimeWithAggregatesFilter<"Reservation"> | Date | string
@@ -16894,6 +16960,8 @@ export namespace Prisma {
     email?: StringNullableFilter<"CompanySettings"> | string | null
     ice?: StringNullableFilter<"CompanySettings"> | string | null
     message?: StringNullableFilter<"CompanySettings"> | string | null
+    rentalConditions?: StringNullableFilter<"CompanySettings"> | string | null
+    updatedAt?: DateTimeFilter<"CompanySettings"> | Date | string
   }
 
   export type CompanySettingsOrderByWithRelationInput = {
@@ -16904,6 +16972,8 @@ export namespace Prisma {
     email?: SortOrderInput | SortOrder
     ice?: SortOrderInput | SortOrder
     message?: SortOrderInput | SortOrder
+    rentalConditions?: SortOrderInput | SortOrder
+    updatedAt?: SortOrder
   }
 
   export type CompanySettingsWhereUniqueInput = Prisma.AtLeast<{
@@ -16917,6 +16987,8 @@ export namespace Prisma {
     email?: StringNullableFilter<"CompanySettings"> | string | null
     ice?: StringNullableFilter<"CompanySettings"> | string | null
     message?: StringNullableFilter<"CompanySettings"> | string | null
+    rentalConditions?: StringNullableFilter<"CompanySettings"> | string | null
+    updatedAt?: DateTimeFilter<"CompanySettings"> | Date | string
   }, "id">
 
   export type CompanySettingsOrderByWithAggregationInput = {
@@ -16927,6 +16999,8 @@ export namespace Prisma {
     email?: SortOrderInput | SortOrder
     ice?: SortOrderInput | SortOrder
     message?: SortOrderInput | SortOrder
+    rentalConditions?: SortOrderInput | SortOrder
+    updatedAt?: SortOrder
     _count?: CompanySettingsCountOrderByAggregateInput
     _max?: CompanySettingsMaxOrderByAggregateInput
     _min?: CompanySettingsMinOrderByAggregateInput
@@ -16943,6 +17017,8 @@ export namespace Prisma {
     email?: StringNullableWithAggregatesFilter<"CompanySettings"> | string | null
     ice?: StringNullableWithAggregatesFilter<"CompanySettings"> | string | null
     message?: StringNullableWithAggregatesFilter<"CompanySettings"> | string | null
+    rentalConditions?: StringNullableWithAggregatesFilter<"CompanySettings"> | string | null
+    updatedAt?: DateTimeWithAggregatesFilter<"CompanySettings"> | Date | string
   }
 
   export type UserCreateInput = {
@@ -17530,6 +17606,8 @@ export namespace Prisma {
     totalAmount: number
     advanceAmount: number
     remainingAmount: number
+    cautionAmount?: number
+    cautionType?: string | null
     status: string
     createdAt?: Date | string
     customer: CustomerCreateNestedOneWithoutReservationsInput
@@ -17547,6 +17625,8 @@ export namespace Prisma {
     totalAmount: number
     advanceAmount: number
     remainingAmount: number
+    cautionAmount?: number
+    cautionType?: string | null
     status: string
     userId: string
     createdAt?: Date | string
@@ -17562,6 +17642,8 @@ export namespace Prisma {
     totalAmount?: FloatFieldUpdateOperationsInput | number
     advanceAmount?: FloatFieldUpdateOperationsInput | number
     remainingAmount?: FloatFieldUpdateOperationsInput | number
+    cautionAmount?: FloatFieldUpdateOperationsInput | number
+    cautionType?: NullableStringFieldUpdateOperationsInput | string | null
     status?: StringFieldUpdateOperationsInput | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     customer?: CustomerUpdateOneRequiredWithoutReservationsNestedInput
@@ -17579,6 +17661,8 @@ export namespace Prisma {
     totalAmount?: FloatFieldUpdateOperationsInput | number
     advanceAmount?: FloatFieldUpdateOperationsInput | number
     remainingAmount?: FloatFieldUpdateOperationsInput | number
+    cautionAmount?: FloatFieldUpdateOperationsInput | number
+    cautionType?: NullableStringFieldUpdateOperationsInput | string | null
     status?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -17595,6 +17679,8 @@ export namespace Prisma {
     totalAmount: number
     advanceAmount: number
     remainingAmount: number
+    cautionAmount?: number
+    cautionType?: string | null
     status: string
     userId: string
     createdAt?: Date | string
@@ -17609,6 +17695,8 @@ export namespace Prisma {
     totalAmount?: FloatFieldUpdateOperationsInput | number
     advanceAmount?: FloatFieldUpdateOperationsInput | number
     remainingAmount?: FloatFieldUpdateOperationsInput | number
+    cautionAmount?: FloatFieldUpdateOperationsInput | number
+    cautionType?: NullableStringFieldUpdateOperationsInput | string | null
     status?: StringFieldUpdateOperationsInput | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
@@ -17623,6 +17711,8 @@ export namespace Prisma {
     totalAmount?: FloatFieldUpdateOperationsInput | number
     advanceAmount?: FloatFieldUpdateOperationsInput | number
     remainingAmount?: FloatFieldUpdateOperationsInput | number
+    cautionAmount?: FloatFieldUpdateOperationsInput | number
+    cautionType?: NullableStringFieldUpdateOperationsInput | string | null
     status?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -17822,6 +17912,8 @@ export namespace Prisma {
     email?: string | null
     ice?: string | null
     message?: string | null
+    rentalConditions?: string | null
+    updatedAt?: Date | string
   }
 
   export type CompanySettingsUncheckedCreateInput = {
@@ -17832,6 +17924,8 @@ export namespace Prisma {
     email?: string | null
     ice?: string | null
     message?: string | null
+    rentalConditions?: string | null
+    updatedAt?: Date | string
   }
 
   export type CompanySettingsUpdateInput = {
@@ -17842,6 +17936,8 @@ export namespace Prisma {
     email?: NullableStringFieldUpdateOperationsInput | string | null
     ice?: NullableStringFieldUpdateOperationsInput | string | null
     message?: NullableStringFieldUpdateOperationsInput | string | null
+    rentalConditions?: NullableStringFieldUpdateOperationsInput | string | null
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
   export type CompanySettingsUncheckedUpdateInput = {
@@ -17852,6 +17948,8 @@ export namespace Prisma {
     email?: NullableStringFieldUpdateOperationsInput | string | null
     ice?: NullableStringFieldUpdateOperationsInput | string | null
     message?: NullableStringFieldUpdateOperationsInput | string | null
+    rentalConditions?: NullableStringFieldUpdateOperationsInput | string | null
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
   export type CompanySettingsCreateManyInput = {
@@ -17862,6 +17960,8 @@ export namespace Prisma {
     email?: string | null
     ice?: string | null
     message?: string | null
+    rentalConditions?: string | null
+    updatedAt?: Date | string
   }
 
   export type CompanySettingsUpdateManyMutationInput = {
@@ -17872,6 +17972,8 @@ export namespace Prisma {
     email?: NullableStringFieldUpdateOperationsInput | string | null
     ice?: NullableStringFieldUpdateOperationsInput | string | null
     message?: NullableStringFieldUpdateOperationsInput | string | null
+    rentalConditions?: NullableStringFieldUpdateOperationsInput | string | null
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
   export type CompanySettingsUncheckedUpdateManyInput = {
@@ -17882,6 +17984,8 @@ export namespace Prisma {
     email?: NullableStringFieldUpdateOperationsInput | string | null
     ice?: NullableStringFieldUpdateOperationsInput | string | null
     message?: NullableStringFieldUpdateOperationsInput | string | null
+    rentalConditions?: NullableStringFieldUpdateOperationsInput | string | null
+    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
   export type StringFilter<$PrismaModel = never> = {
@@ -18448,6 +18552,8 @@ export namespace Prisma {
     totalAmount?: SortOrder
     advanceAmount?: SortOrder
     remainingAmount?: SortOrder
+    cautionAmount?: SortOrder
+    cautionType?: SortOrder
     status?: SortOrder
     userId?: SortOrder
     createdAt?: SortOrder
@@ -18457,6 +18563,7 @@ export namespace Prisma {
     totalAmount?: SortOrder
     advanceAmount?: SortOrder
     remainingAmount?: SortOrder
+    cautionAmount?: SortOrder
   }
 
   export type ReservationMaxOrderByAggregateInput = {
@@ -18469,6 +18576,8 @@ export namespace Prisma {
     totalAmount?: SortOrder
     advanceAmount?: SortOrder
     remainingAmount?: SortOrder
+    cautionAmount?: SortOrder
+    cautionType?: SortOrder
     status?: SortOrder
     userId?: SortOrder
     createdAt?: SortOrder
@@ -18484,6 +18593,8 @@ export namespace Prisma {
     totalAmount?: SortOrder
     advanceAmount?: SortOrder
     remainingAmount?: SortOrder
+    cautionAmount?: SortOrder
+    cautionType?: SortOrder
     status?: SortOrder
     userId?: SortOrder
     createdAt?: SortOrder
@@ -18493,6 +18604,7 @@ export namespace Prisma {
     totalAmount?: SortOrder
     advanceAmount?: SortOrder
     remainingAmount?: SortOrder
+    cautionAmount?: SortOrder
   }
 
   export type DateTimeNullableWithAggregatesFilter<$PrismaModel = never> = {
@@ -18611,6 +18723,8 @@ export namespace Prisma {
     email?: SortOrder
     ice?: SortOrder
     message?: SortOrder
+    rentalConditions?: SortOrder
+    updatedAt?: SortOrder
   }
 
   export type CompanySettingsMaxOrderByAggregateInput = {
@@ -18621,6 +18735,8 @@ export namespace Prisma {
     email?: SortOrder
     ice?: SortOrder
     message?: SortOrder
+    rentalConditions?: SortOrder
+    updatedAt?: SortOrder
   }
 
   export type CompanySettingsMinOrderByAggregateInput = {
@@ -18631,6 +18747,8 @@ export namespace Prisma {
     email?: SortOrder
     ice?: SortOrder
     message?: SortOrder
+    rentalConditions?: SortOrder
+    updatedAt?: SortOrder
   }
 
   export type SaleCreateNestedManyWithoutUserInput = {
@@ -19594,6 +19712,8 @@ export namespace Prisma {
     totalAmount: number
     advanceAmount: number
     remainingAmount: number
+    cautionAmount?: number
+    cautionType?: string | null
     status: string
     createdAt?: Date | string
     customer: CustomerCreateNestedOneWithoutReservationsInput
@@ -19610,6 +19730,8 @@ export namespace Prisma {
     totalAmount: number
     advanceAmount: number
     remainingAmount: number
+    cautionAmount?: number
+    cautionType?: string | null
     status: string
     createdAt?: Date | string
     items?: ReservationItemUncheckedCreateNestedManyWithoutReservationInput
@@ -19715,6 +19837,8 @@ export namespace Prisma {
     totalAmount?: FloatFilter<"Reservation"> | number
     advanceAmount?: FloatFilter<"Reservation"> | number
     remainingAmount?: FloatFilter<"Reservation"> | number
+    cautionAmount?: FloatFilter<"Reservation"> | number
+    cautionType?: StringNullableFilter<"Reservation"> | string | null
     status?: StringFilter<"Reservation"> | string
     userId?: StringFilter<"Reservation"> | string
     createdAt?: DateTimeFilter<"Reservation"> | Date | string
@@ -20527,6 +20651,8 @@ export namespace Prisma {
     totalAmount: number
     advanceAmount: number
     remainingAmount: number
+    cautionAmount?: number
+    cautionType?: string | null
     status: string
     createdAt?: Date | string
     user: UserCreateNestedOneWithoutReservationsInput
@@ -20542,6 +20668,8 @@ export namespace Prisma {
     totalAmount: number
     advanceAmount: number
     remainingAmount: number
+    cautionAmount?: number
+    cautionType?: string | null
     status: string
     userId: string
     createdAt?: Date | string
@@ -20751,6 +20879,8 @@ export namespace Prisma {
     totalAmount: number
     advanceAmount: number
     remainingAmount: number
+    cautionAmount?: number
+    cautionType?: string | null
     status: string
     createdAt?: Date | string
     customer: CustomerCreateNestedOneWithoutReservationsInput
@@ -20767,6 +20897,8 @@ export namespace Prisma {
     totalAmount: number
     advanceAmount: number
     remainingAmount: number
+    cautionAmount?: number
+    cautionType?: string | null
     status: string
     userId: string
     createdAt?: Date | string
@@ -20824,6 +20956,8 @@ export namespace Prisma {
     totalAmount?: FloatFieldUpdateOperationsInput | number
     advanceAmount?: FloatFieldUpdateOperationsInput | number
     remainingAmount?: FloatFieldUpdateOperationsInput | number
+    cautionAmount?: FloatFieldUpdateOperationsInput | number
+    cautionType?: NullableStringFieldUpdateOperationsInput | string | null
     status?: StringFieldUpdateOperationsInput | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     customer?: CustomerUpdateOneRequiredWithoutReservationsNestedInput
@@ -20840,6 +20974,8 @@ export namespace Prisma {
     totalAmount?: FloatFieldUpdateOperationsInput | number
     advanceAmount?: FloatFieldUpdateOperationsInput | number
     remainingAmount?: FloatFieldUpdateOperationsInput | number
+    cautionAmount?: FloatFieldUpdateOperationsInput | number
+    cautionType?: NullableStringFieldUpdateOperationsInput | string | null
     status?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -20963,6 +21099,8 @@ export namespace Prisma {
     totalAmount: number
     advanceAmount: number
     remainingAmount: number
+    cautionAmount?: number
+    cautionType?: string | null
     status: string
     createdAt?: Date | string
   }
@@ -21032,6 +21170,8 @@ export namespace Prisma {
     totalAmount?: FloatFieldUpdateOperationsInput | number
     advanceAmount?: FloatFieldUpdateOperationsInput | number
     remainingAmount?: FloatFieldUpdateOperationsInput | number
+    cautionAmount?: FloatFieldUpdateOperationsInput | number
+    cautionType?: NullableStringFieldUpdateOperationsInput | string | null
     status?: StringFieldUpdateOperationsInput | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     customer?: CustomerUpdateOneRequiredWithoutReservationsNestedInput
@@ -21048,6 +21188,8 @@ export namespace Prisma {
     totalAmount?: FloatFieldUpdateOperationsInput | number
     advanceAmount?: FloatFieldUpdateOperationsInput | number
     remainingAmount?: FloatFieldUpdateOperationsInput | number
+    cautionAmount?: FloatFieldUpdateOperationsInput | number
+    cautionType?: NullableStringFieldUpdateOperationsInput | string | null
     status?: StringFieldUpdateOperationsInput | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     items?: ReservationItemUncheckedUpdateManyWithoutReservationNestedInput
@@ -21063,6 +21205,8 @@ export namespace Prisma {
     totalAmount?: FloatFieldUpdateOperationsInput | number
     advanceAmount?: FloatFieldUpdateOperationsInput | number
     remainingAmount?: FloatFieldUpdateOperationsInput | number
+    cautionAmount?: FloatFieldUpdateOperationsInput | number
+    cautionType?: NullableStringFieldUpdateOperationsInput | string | null
     status?: StringFieldUpdateOperationsInput | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
@@ -21302,6 +21446,8 @@ export namespace Prisma {
     totalAmount: number
     advanceAmount: number
     remainingAmount: number
+    cautionAmount?: number
+    cautionType?: string | null
     status: string
     userId: string
     createdAt?: Date | string
@@ -21363,6 +21509,8 @@ export namespace Prisma {
     totalAmount?: FloatFieldUpdateOperationsInput | number
     advanceAmount?: FloatFieldUpdateOperationsInput | number
     remainingAmount?: FloatFieldUpdateOperationsInput | number
+    cautionAmount?: FloatFieldUpdateOperationsInput | number
+    cautionType?: NullableStringFieldUpdateOperationsInput | string | null
     status?: StringFieldUpdateOperationsInput | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     user?: UserUpdateOneRequiredWithoutReservationsNestedInput
@@ -21378,6 +21526,8 @@ export namespace Prisma {
     totalAmount?: FloatFieldUpdateOperationsInput | number
     advanceAmount?: FloatFieldUpdateOperationsInput | number
     remainingAmount?: FloatFieldUpdateOperationsInput | number
+    cautionAmount?: FloatFieldUpdateOperationsInput | number
+    cautionType?: NullableStringFieldUpdateOperationsInput | string | null
     status?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
@@ -21393,6 +21543,8 @@ export namespace Prisma {
     totalAmount?: FloatFieldUpdateOperationsInput | number
     advanceAmount?: FloatFieldUpdateOperationsInput | number
     remainingAmount?: FloatFieldUpdateOperationsInput | number
+    cautionAmount?: FloatFieldUpdateOperationsInput | number
+    cautionType?: NullableStringFieldUpdateOperationsInput | string | null
     status?: StringFieldUpdateOperationsInput | string
     userId?: StringFieldUpdateOperationsInput | string
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string

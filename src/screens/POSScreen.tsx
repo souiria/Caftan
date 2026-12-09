@@ -4,7 +4,8 @@ import toast from 'react-hot-toast'
 const Icons = {
   Search: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>,
   Barcode: () => <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm14 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" /></svg>,
-  User: () => <svg className="w-4 h-4 mr-2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+  User: () => <svg className="w-4 h-4 mr-2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>,
+  Print: () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
 }
 
 type CartItem = { barcode: string; name: string; color: string; size: string; price: number; transactionType: 'Vente' | 'Location'; imagePath?: string | null }
@@ -16,9 +17,9 @@ export default function POSScreen() {
   const [isLoading, setIsLoading] = useState(false)
   const [customersList, setCustomersList] = useState<any[]>([])
   
-  // 🔴 NOUVEAU : État pour le ticket de caisse et les infos de la boutique
   const [companyInfo, setCompanyInfo] = useState<any>({})
   const [receiptData, setReceiptData] = useState<any>(null)
+  const [lastReceiptData, setLastReceiptData] = useState<any>(null) // 🔴 NOUVEAU : Sauvegarde le dernier ticket pour réimpression
 
   const [cart, setCart] = useState<CartItem[]>(() => {
     const savedCart = sessionStorage.getItem('pos_cart')
@@ -29,7 +30,6 @@ export default function POSScreen() {
     sessionStorage.setItem('pos_cart', JSON.stringify(cart)) 
   }, [cart])
 
-  // Charger les clients ET les infos de la boutique au démarrage
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -114,8 +114,7 @@ export default function POSScreen() {
         userId: currentUser.id
       })
 
-      // 🔴 PRÉPARATION DU TICKET DE CAISSE
-      setReceiptData({
+      const newReceipt = {
         ticketNumber: sale.ticketNumber,
         date: new Date(),
         items: [...cart],
@@ -127,11 +126,13 @@ export default function POSScreen() {
         remainingToPay,
         customerName: customer.fullName,
         cashier: currentUser.username
-      })
+      }
+
+      setReceiptData(newReceipt)
+      setLastReceiptData(newReceipt) // 🔴 Sauvegarde pour la réimpression
 
       toast.success("Encaissé avec succès !")
       
-      // Réinitialisation de l'écran (derrière le ticket)
       setCart([])
       setCustomer({ id: '', fullName: '', phone: '', email: '', city: '' })
       setDiscountPercent(0); setAdvanceAmount(''); setPaymentMethod('CASH')
@@ -141,14 +142,24 @@ export default function POSScreen() {
         setCustomersList(await (window as any).api.getCustomers())
       }
 
-      // 🔴 DÉCLENCHEMENT DE L'IMPRESSION (Laisse une demi-seconde à React pour afficher le ticket caché)
       setTimeout(() => {
         window.print()
-        setReceiptData(null) // Ferme le ticket une fois imprimé
+        setReceiptData(null)
       }, 500)
 
     } catch (error: any) { toast.error("Erreur lors de l'encaissement : " + error.message) } 
     finally { setIsLoading(false) }
+  }
+
+  // 🔴 NOUVEAU : Fonction de réimpression
+  const handleReprint = () => {
+    if (!lastReceiptData) return toast.error("Aucun ticket précédent trouvé.")
+    
+    setReceiptData(lastReceiptData)
+    setTimeout(() => {
+      window.print()
+      setReceiptData(null)
+    }, 500)
   }
 
   const filteredSearchItems = availableItems.filter(item => 
@@ -157,9 +168,6 @@ export default function POSScreen() {
 
   return (
     <>
-      {/* ========================================================
-          TICKET DE CAISSE THERMIQUE (Caché sur l'écran, visible à l'impression)
-      ======================================================== */}
       {receiptData && (
         <div className="hidden print:block absolute inset-0 bg-white z-[99999] text-black">
           <style>{`
@@ -171,7 +179,6 @@ export default function POSScreen() {
           `}</style>
           
           <div className="w-[72mm] mx-auto pt-4 pb-10 text-sm">
-            {/* EN TÊTE */}
             <div className="text-center mb-4">
               <h1 className="text-xl font-black uppercase mb-1">{companyInfo.name || 'CAFTAN STORE'}</h1>
               {companyInfo.address && <p className="text-xs">{companyInfo.address}</p>}
@@ -181,7 +188,6 @@ export default function POSScreen() {
 
             <div className="border-b border-dashed border-black mb-4"></div>
 
-            {/* INFOS TICKET */}
             <div className="text-xs mb-4">
               <p>Ticket N° : {receiptData.ticketNumber}</p>
               <p>Date : {receiptData.date.toLocaleDateString('fr-FR')} à {receiptData.date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute:'2-digit' })}</p>
@@ -191,7 +197,6 @@ export default function POSScreen() {
 
             <div className="border-b border-dashed border-black mb-4"></div>
 
-            {/* ARTICLES */}
             <table className="w-full text-xs mb-4">
               <thead>
                 <tr className="border-b border-black">
@@ -215,7 +220,6 @@ export default function POSScreen() {
 
             <div className="border-b border-dashed border-black mb-2"></div>
 
-            {/* TOTAUX */}
             <div className="text-sm space-y-1 mb-4">
               <div className="flex justify-between">
                 <span>Sous-total:</span>
@@ -224,7 +228,7 @@ export default function POSScreen() {
               {receiptData.discountAmount > 0 && (
                 <div className="flex justify-between">
                   <span>Remise:</span>
-                  <span>- {receiptData.discountAmount} DH</span>
+                  <span>-{receiptData.discountAmount} DH</span>
                 </div>
               )}
               <div className="flex justify-between text-base font-black mt-2">
@@ -232,7 +236,6 @@ export default function POSScreen() {
                 <span>{receiptData.finalTotal} DH</span>
               </div>
 
-              {/* LIVRAISON (Si applicable) */}
               {receiptData.paymentMethod === 'ON_DELIVERY' && (
                 <div className="mt-4 pt-2 border-t border-black text-xs">
                   <div className="flex justify-between font-bold">
@@ -249,7 +252,6 @@ export default function POSScreen() {
 
             <div className="border-b border-dashed border-black mb-4"></div>
 
-            {/* MESSAGE FIN */}
             <div className="text-center text-xs space-y-2">
               <p>{companyInfo.message || 'Merci de votre visite et à très bientôt !'}</p>
               <p>----------------------</p>
@@ -258,29 +260,28 @@ export default function POSScreen() {
         </div>
       )}
 
-      {/* MODAL RECHERCHE */}
       {isSearchModalOpen && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 print:hidden">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-3xl h-[80vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-indigo-50">
-              <h3 className="font-black text-indigo-800 text-lg">Recherche Manuelle d'Article</h3>
-              <button onClick={() => setIsSearchModalOpen(false)} className="text-indigo-400 hover:text-indigo-700 font-bold">✕</button>
+            <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-[#043927] text-white">
+              <h3 className="font-black text-lg">Recherche Manuelle d'Article</h3>
+              <button onClick={() => setIsSearchModalOpen(false)} className="text-white/60 hover:text-white font-bold">✕</button>
             </div>
             <div className="p-4 border-b border-slate-200 bg-white">
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"><Icons.Search /></div>
-                <input type="text" autoFocus value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Chercher..." className="w-full pl-10 pr-4 py-3 border border-slate-300 rounded-xl outline-none focus:border-indigo-500 font-medium text-slate-800" />
+                <input type="text" autoFocus value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Chercher..." className="w-full pl-10 pr-4 py-3 border border-slate-300 rounded-xl outline-none focus:border-[#043927] font-medium text-slate-800" />
               </div>
             </div>
             <div className="flex-1 overflow-y-auto p-4 bg-slate-50">
               <div className="grid grid-cols-2 gap-3">
                 {filteredSearchItems.map(item => (
-                  <div key={item.id} onClick={() => handleScan(undefined, item.barcode)} className="cursor-pointer p-3 rounded-xl border border-slate-200 bg-white hover:border-indigo-400 hover:bg-indigo-50 transition-all flex gap-3 items-center shadow-sm">
+                  <div key={item.id} onClick={() => handleScan(undefined, item.barcode)} className="cursor-pointer p-3 rounded-xl border border-slate-200 bg-white hover:border-[#043927] hover:bg-emerald-50 transition-all flex gap-3 items-center shadow-sm">
                     {item.variant.imagePath ? <img src={`file://${item.variant.imagePath}`} className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0" /> : <div className="w-12 h-12 bg-slate-100 rounded-lg shrink-0 flex items-center justify-center"><Icons.Barcode /></div>}
                     <div className="overflow-hidden">
                       <p className="font-bold text-sm text-slate-800 truncate">{item.product.name}</p>
                       <p className="text-xs text-slate-500 truncate">{item.variant.color} • {item.variant.size}</p>
-                      <p className="font-mono text-[10px] text-indigo-600 mt-1 truncate">{item.barcode}</p>
+                      <p className="font-mono text-[10px] text-emerald-700 mt-1 truncate">{item.barcode}</p>
                     </div>
                   </div>
                 ))}
@@ -290,10 +291,8 @@ export default function POSScreen() {
         </div>
       )}
 
-      {/* INTERFACE PRINCIPALE (Masquée pendant l'impression) */}
       <div className="max-w-[1400px] mx-auto h-[85vh] flex gap-6 animate-in fade-in duration-500 print:hidden">
 
-        {/* GAUCHE : Panier */}
         <div className="flex-1 bg-white rounded-2xl shadow-sm border border-slate-100 flex flex-col overflow-hidden">
           <div className="p-5 border-b border-slate-100 bg-slate-50 flex justify-between items-center">
             <h2 className="text-xl font-bold text-slate-800">Panier Actuel</h2>
@@ -326,23 +325,22 @@ export default function POSScreen() {
           </div>
         </div>
 
-        {/* DROITE : Scanner, Client et Paiement */}
         <div className="w-[450px] flex flex-col gap-4 overflow-y-auto pr-2 pb-10">
           
           <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 shrink-0">
             <h3 className="text-sm font-bold text-slate-500 uppercase mb-3 flex justify-between items-center">
-              Scanner <button onClick={openSearchModal} className="text-indigo-600 bg-indigo-50 px-2 py-1 rounded text-[10px]">Manuelle</button>
+              Scanner <button onClick={openSearchModal} className="text-[#043927] bg-emerald-50 px-2 py-1 rounded text-[10px] font-bold">Recherche Manuelle</button>
             </h3>
             <form onSubmit={handleScan} className="flex gap-2">
-              <input type="text" autoFocus value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder="Code-barres..." className="flex-1 p-3 rounded-xl border border-slate-200 outline-none focus:border-indigo-500" />
-              <button type="submit" className="bg-indigo-600 text-white px-5 rounded-xl font-bold">OK</button>
+              <input type="text" autoFocus value={barcode} onChange={(e) => setBarcode(e.target.value)} placeholder="Code-barres..." className="flex-1 p-3 rounded-xl border border-slate-200 outline-none focus:border-[#043927]" />
+              <button type="submit" className="bg-[#043927] hover:bg-emerald-900 text-white px-5 rounded-xl font-bold transition-colors">OK</button>
             </form>
           </div>
 
           <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 shrink-0">
             <div className="flex justify-between items-center mb-3">
               <h3 className="text-sm font-bold text-slate-500 uppercase flex items-center"><Icons.User /> Fiche Client</h3>
-              <button onClick={() => setShowCustomerForm(!showCustomerForm)} className="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-1 rounded">
+              <button onClick={() => setShowCustomerForm(!showCustomerForm)} className="text-xs font-bold text-[#043927] bg-emerald-50 px-2 py-1 rounded">
                 {showCustomerForm ? 'Masquer' : 'Gérer Client'}
               </button>
             </div>
@@ -351,7 +349,7 @@ export default function POSScreen() {
               <div className="grid grid-cols-2 gap-3 mt-4 animate-in slide-in-from-top-2">
                 <div className="col-span-2">
                   <select 
-                    className="w-full p-2.5 text-sm rounded-lg border border-slate-200 outline-none focus:border-indigo-500 bg-indigo-50/50 font-bold text-indigo-700"
+                    className="w-full p-2.5 text-sm rounded-lg border border-slate-200 outline-none focus:border-[#043927] bg-emerald-50/50 font-bold text-[#043927]"
                     value={customer.id || 'NEW'}
                     onChange={(e) => {
                       if (e.target.value === 'NEW') {
@@ -372,11 +370,11 @@ export default function POSScreen() {
                 </div>
 
                 <div className="col-span-2">
-                  <input type="text" placeholder="Nom Complet *" disabled={!!customer.id} required={paymentMethod === 'ON_DELIVERY'} value={customer.fullName} onChange={e => setCustomer({...customer, fullName: e.target.value})} className="w-full p-2.5 text-sm rounded-lg border border-slate-200 outline-none focus:border-indigo-500 disabled:bg-slate-100 disabled:text-slate-500" />
+                  <input type="text" placeholder="Nom Complet *" disabled={!!customer.id} required={paymentMethod === 'ON_DELIVERY'} value={customer.fullName} onChange={e => setCustomer({...customer, fullName: e.target.value})} className="w-full p-2.5 text-sm rounded-lg border border-slate-200 outline-none focus:border-[#043927] disabled:bg-slate-100 disabled:text-slate-500" />
                 </div>
-                <div><input type="text" placeholder="Téléphone" disabled={!!customer.id} value={customer.phone} onChange={e => setCustomer({...customer, phone: e.target.value})} className="w-full p-2.5 text-sm rounded-lg border border-slate-200 outline-none focus:border-indigo-500 disabled:bg-slate-100 disabled:text-slate-500" /></div>
-                <div><input type="text" placeholder="Ville" disabled={!!customer.id} value={customer.city} onChange={e => setCustomer({...customer, city: e.target.value})} className="w-full p-2.5 text-sm rounded-lg border border-slate-200 outline-none focus:border-indigo-500 disabled:bg-slate-100 disabled:text-slate-500" /></div>
-                <div className="col-span-2"><input type="email" placeholder="Email" disabled={!!customer.id} value={customer.email} onChange={e => setCustomer({...customer, email: e.target.value})} className="w-full p-2.5 text-sm rounded-lg border border-slate-200 outline-none focus:border-indigo-500 disabled:bg-slate-100 disabled:text-slate-500" /></div>
+                <div><input type="text" placeholder="Téléphone" disabled={!!customer.id} value={customer.phone} onChange={e => setCustomer({...customer, phone: e.target.value})} className="w-full p-2.5 text-sm rounded-lg border border-slate-200 outline-none focus:border-[#043927] disabled:bg-slate-100 disabled:text-slate-500" /></div>
+                <div><input type="text" placeholder="Ville" disabled={!!customer.id} value={customer.city} onChange={e => setCustomer({...customer, city: e.target.value})} className="w-full p-2.5 text-sm rounded-lg border border-slate-200 outline-none focus:border-[#043927] disabled:bg-slate-100 disabled:text-slate-500" /></div>
+                <div className="col-span-2"><input type="email" placeholder="Email" disabled={!!customer.id} value={customer.email} onChange={e => setCustomer({...customer, email: e.target.value})} className="w-full p-2.5 text-sm rounded-lg border border-slate-200 outline-none focus:border-[#043927] disabled:bg-slate-100 disabled:text-slate-500" /></div>
               </div>
             )}
           </div>
@@ -408,14 +406,21 @@ export default function POSScreen() {
             
             <div className="flex justify-between items-end mb-6">
               <span className="text-xl font-bold text-slate-800">{paymentMethod === 'ON_DELIVERY' ? 'Reste à payer' : 'Total Net'}</span>
-              <span className={`text-4xl font-black tracking-tight ${paymentMethod === 'ON_DELIVERY' ? 'text-orange-600' : 'text-indigo-600'}`}>
+              <span className={`text-4xl font-black tracking-tight ${paymentMethod === 'ON_DELIVERY' ? 'text-orange-600' : 'text-[#043927]'}`}>
                 {paymentMethod === 'ON_DELIVERY' ? remainingToPay : finalTotal} <span className="text-lg">DH</span>
               </span>
             </div>
 
-            <button onClick={handleCheckout} disabled={cart.length === 0 || isLoading} className={`w-full text-white font-bold py-4 rounded-xl shadow-lg transition-colors text-lg disabled:bg-slate-300 ${paymentMethod === 'ON_DELIVERY' ? 'bg-orange-500 hover:bg-orange-600' : 'bg-emerald-500 hover:bg-emerald-600'}`}>
+            <button onClick={handleCheckout} disabled={cart.length === 0 || isLoading} className={`w-full text-white font-bold py-4 rounded-xl shadow-lg transition-colors text-lg disabled:bg-slate-300 ${paymentMethod === 'ON_DELIVERY' ? 'bg-orange-500 hover:bg-orange-600' : 'bg-[#043927] hover:bg-emerald-900'}`}>
               {isLoading ? 'Impression en cours...' : (paymentMethod === 'ON_DELIVERY' ? 'Valider et Imprimer' : 'Encaisser et Imprimer')}
             </button>
+
+            {/* 🔴 BOUTON RÉIMPRIMER */}
+            {lastReceiptData && (
+              <button onClick={handleReprint} className="w-full mt-3 flex items-center justify-center gap-2 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold py-3 rounded-xl border border-slate-200 transition-colors">
+                <Icons.Print /> Réimprimer le dernier ticket
+              </button>
+            )}
           </div>
         </div>
       </div>

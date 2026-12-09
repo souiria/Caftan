@@ -104,11 +104,11 @@ export default function App() {
           <div className="flex items-center gap-3 overflow-hidden">
             {isSidebarOpen ? (
               <div className="bg-[#FAF9F6] p-1.5 rounded-xl shadow-inner animate-in fade-in duration-300">
-                <img src="/logo.jpg" alt="Dar Al Caftan" className="h-16 w-auto object-contain rounded-lg" />
+                <img src="./logo.jpg" alt="Dar Al Caftan" className="h-16 w-auto object-contain rounded-lg" />
               </div>
             ) : (
               <div className="bg-[#FAF9F6] p-1 rounded-xl shadow-inner">
-                <img src="/logo.jpg" alt="Logo" className="w-10 h-10 object-cover rounded-lg" />
+                <img src="./logo.jpg" alt="Logo" className="w-10 h-10 object-cover rounded-lg" />
               </div>
             )}
           </div>

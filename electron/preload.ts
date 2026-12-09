@@ -64,7 +64,8 @@ try {
 
     getCompany: () => ipcRenderer.invoke('get-company'),
     updateCompany: (data: any) => ipcRenderer.invoke('update-company', data),
-  })
+    // Réinitialisation complète
+resetDatabase: (user: any) => ipcRenderer.invoke('reset-database', user),  })
   
   console.log('✅ window.api EXPOSED SUCCESSFULLY')
 } catch (error) {

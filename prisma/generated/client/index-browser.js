@@ -206,6 +206,8 @@ exports.Prisma.ReservationScalarFieldEnum = {
   totalAmount: 'totalAmount',
   advanceAmount: 'advanceAmount',
   remainingAmount: 'remainingAmount',
+  cautionAmount: 'cautionAmount',
+  cautionType: 'cautionType',
   status: 'status',
   userId: 'userId',
   createdAt: 'createdAt'
@@ -245,7 +247,9 @@ exports.Prisma.CompanySettingsScalarFieldEnum = {
   phone: 'phone',
   email: 'email',
   ice: 'ice',
-  message: 'message'
+  message: 'message',
+  rentalConditions: 'rentalConditions',
+  updatedAt: 'updatedAt'
 };
 
 exports.Prisma.SortOrder = {
