@@ -10,6 +10,15 @@ const Icons = {
 
 type CartItem = { barcode: string; name: string; color: string; size: string; price: number; transactionType: 'Vente' | 'Location'; imagePath?: string | null }
 
+// Photo d'une variante : la data URL de la base d'abord, sinon l'ancien fichier sur disque, sinon rien
+const variantImageSrc = (variant: { imageUrl?: string | null; imagePath?: string | null } | null | undefined) => {
+  if (!variant) return ''
+  if (variant.imageUrl) return variant.imageUrl
+  const filePath = variant.imagePath
+  if (!filePath) return ''
+  return filePath.startsWith('http') || filePath.startsWith('data:') ? filePath : `file://${filePath}`
+}
+
 export default function POSScreen() {
   const currentUser = JSON.parse(sessionStorage.getItem('caftan_current_user') || '{}')
 
@@ -277,7 +286,7 @@ export default function POSScreen() {
               <div className="grid grid-cols-2 gap-3">
                 {filteredSearchItems.map(item => (
                   <div key={item.id} onClick={() => handleScan(undefined, item.barcode)} className="cursor-pointer p-3 rounded-xl border border-slate-200 bg-white hover:border-[#043927] hover:bg-emerald-50 transition-all flex gap-3 items-center shadow-sm">
-                    {item.variant.imagePath ? <img src={`file://${item.variant.imagePath}`} className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0" /> : <div className="w-12 h-12 bg-slate-100 rounded-lg shrink-0 flex items-center justify-center"><Icons.Barcode /></div>}
+                    {variantImageSrc(item.variant) ? <img src={variantImageSrc(item.variant)} className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0" /> : <div className="w-12 h-12 bg-slate-100 rounded-lg shrink-0 flex items-center justify-center"><Icons.Barcode /></div>}
                     <div className="overflow-hidden">
                       <p className="font-bold text-sm text-slate-800 truncate">{item.product.name}</p>
                       <p className="text-xs text-slate-500 truncate">{item.variant.color} • {item.variant.size}</p>

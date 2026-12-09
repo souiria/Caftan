@@ -4196,6 +4196,7 @@ export namespace Prisma {
     rentPrice: number | null
     priceStatus: string | null
     imagePath: string | null
+    imageData: Buffer | null
   }
 
   export type ProductVariantMaxAggregateOutputType = {
@@ -4208,6 +4209,7 @@ export namespace Prisma {
     rentPrice: number | null
     priceStatus: string | null
     imagePath: string | null
+    imageData: Buffer | null
   }
 
   export type ProductVariantCountAggregateOutputType = {
@@ -4220,6 +4222,7 @@ export namespace Prisma {
     rentPrice: number
     priceStatus: number
     imagePath: number
+    imageData: number
     _all: number
   }
 
@@ -4246,6 +4249,7 @@ export namespace Prisma {
     rentPrice?: true
     priceStatus?: true
     imagePath?: true
+    imageData?: true
   }
 
   export type ProductVariantMaxAggregateInputType = {
@@ -4258,6 +4262,7 @@ export namespace Prisma {
     rentPrice?: true
     priceStatus?: true
     imagePath?: true
+    imageData?: true
   }
 
   export type ProductVariantCountAggregateInputType = {
@@ -4270,6 +4275,7 @@ export namespace Prisma {
     rentPrice?: true
     priceStatus?: true
     imagePath?: true
+    imageData?: true
     _all?: true
   }
 
@@ -4369,6 +4375,7 @@ export namespace Prisma {
     rentPrice: number | null
     priceStatus: string
     imagePath: string | null
+    imageData: Buffer | null
     _count: ProductVariantCountAggregateOutputType | null
     _avg: ProductVariantAvgAggregateOutputType | null
     _sum: ProductVariantSumAggregateOutputType | null
@@ -4400,6 +4407,7 @@ export namespace Prisma {
     rentPrice?: boolean
     priceStatus?: boolean
     imagePath?: boolean
+    imageData?: boolean
     product?: boolean | ProductDefaultArgs<ExtArgs>
     stockItems?: boolean | ProductVariant$stockItemsArgs<ExtArgs>
     _count?: boolean | ProductVariantCountOutputTypeDefaultArgs<ExtArgs>
@@ -4415,6 +4423,7 @@ export namespace Prisma {
     rentPrice?: boolean
     priceStatus?: boolean
     imagePath?: boolean
+    imageData?: boolean
     product?: boolean | ProductDefaultArgs<ExtArgs>
   }, ExtArgs["result"]["productVariant"]>
 
@@ -4428,6 +4437,7 @@ export namespace Prisma {
     rentPrice?: boolean
     priceStatus?: boolean
     imagePath?: boolean
+    imageData?: boolean
   }
 
   export type ProductVariantInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
@@ -4455,6 +4465,7 @@ export namespace Prisma {
       rentPrice: number | null
       priceStatus: string
       imagePath: string | null
+      imageData: Buffer | null
     }, ExtArgs["result"]["productVariant"]>
     composites: {}
   }
@@ -4859,6 +4870,7 @@ export namespace Prisma {
     readonly rentPrice: FieldRef<"ProductVariant", 'Float'>
     readonly priceStatus: FieldRef<"ProductVariant", 'String'>
     readonly imagePath: FieldRef<"ProductVariant", 'String'>
+    readonly imageData: FieldRef<"ProductVariant", 'Bytes'>
   }
     
 
@@ -15903,7 +15915,8 @@ export namespace Prisma {
     salePrice: 'salePrice',
     rentPrice: 'rentPrice',
     priceStatus: 'priceStatus',
-    imagePath: 'imagePath'
+    imagePath: 'imagePath',
+    imageData: 'imageData'
   };
 
   export type ProductVariantScalarFieldEnum = (typeof ProductVariantScalarFieldEnum)[keyof typeof ProductVariantScalarFieldEnum]
@@ -16097,6 +16110,13 @@ export namespace Prisma {
 
 
   /**
+   * Reference to a field of type 'Bytes'
+   */
+  export type BytesFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Bytes'>
+    
+
+
+  /**
    * Reference to a field of type 'Int'
    */
   export type IntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int'>
@@ -16235,6 +16255,7 @@ export namespace Prisma {
     rentPrice?: FloatNullableFilter<"ProductVariant"> | number | null
     priceStatus?: StringFilter<"ProductVariant"> | string
     imagePath?: StringNullableFilter<"ProductVariant"> | string | null
+    imageData?: BytesNullableFilter<"ProductVariant"> | Buffer | null
     product?: XOR<ProductRelationFilter, ProductWhereInput>
     stockItems?: StockItemListRelationFilter
   }
@@ -16249,6 +16270,7 @@ export namespace Prisma {
     rentPrice?: SortOrderInput | SortOrder
     priceStatus?: SortOrder
     imagePath?: SortOrderInput | SortOrder
+    imageData?: SortOrderInput | SortOrder
     product?: ProductOrderByWithRelationInput
     stockItems?: StockItemOrderByRelationAggregateInput
   }
@@ -16266,6 +16288,7 @@ export namespace Prisma {
     rentPrice?: FloatNullableFilter<"ProductVariant"> | number | null
     priceStatus?: StringFilter<"ProductVariant"> | string
     imagePath?: StringNullableFilter<"ProductVariant"> | string | null
+    imageData?: BytesNullableFilter<"ProductVariant"> | Buffer | null
     product?: XOR<ProductRelationFilter, ProductWhereInput>
     stockItems?: StockItemListRelationFilter
   }, "id">
@@ -16280,6 +16303,7 @@ export namespace Prisma {
     rentPrice?: SortOrderInput | SortOrder
     priceStatus?: SortOrder
     imagePath?: SortOrderInput | SortOrder
+    imageData?: SortOrderInput | SortOrder
     _count?: ProductVariantCountOrderByAggregateInput
     _avg?: ProductVariantAvgOrderByAggregateInput
     _max?: ProductVariantMaxOrderByAggregateInput
@@ -16300,6 +16324,7 @@ export namespace Prisma {
     rentPrice?: FloatNullableWithAggregatesFilter<"ProductVariant"> | number | null
     priceStatus?: StringWithAggregatesFilter<"ProductVariant"> | string
     imagePath?: StringNullableWithAggregatesFilter<"ProductVariant"> | string | null
+    imageData?: BytesNullableWithAggregatesFilter<"ProductVariant"> | Buffer | null
   }
 
   export type StockItemWhereInput = {
@@ -17158,6 +17183,7 @@ export namespace Prisma {
     rentPrice?: number | null
     priceStatus?: string
     imagePath?: string | null
+    imageData?: Buffer | null
     product: ProductCreateNestedOneWithoutVariantsInput
     stockItems?: StockItemCreateNestedManyWithoutVariantInput
   }
@@ -17172,6 +17198,7 @@ export namespace Prisma {
     rentPrice?: number | null
     priceStatus?: string
     imagePath?: string | null
+    imageData?: Buffer | null
     stockItems?: StockItemUncheckedCreateNestedManyWithoutVariantInput
   }
 
@@ -17184,6 +17211,7 @@ export namespace Prisma {
     rentPrice?: NullableFloatFieldUpdateOperationsInput | number | null
     priceStatus?: StringFieldUpdateOperationsInput | string
     imagePath?: NullableStringFieldUpdateOperationsInput | string | null
+    imageData?: NullableBytesFieldUpdateOperationsInput | Buffer | null
     product?: ProductUpdateOneRequiredWithoutVariantsNestedInput
     stockItems?: StockItemUpdateManyWithoutVariantNestedInput
   }
@@ -17198,6 +17226,7 @@ export namespace Prisma {
     rentPrice?: NullableFloatFieldUpdateOperationsInput | number | null
     priceStatus?: StringFieldUpdateOperationsInput | string
     imagePath?: NullableStringFieldUpdateOperationsInput | string | null
+    imageData?: NullableBytesFieldUpdateOperationsInput | Buffer | null
     stockItems?: StockItemUncheckedUpdateManyWithoutVariantNestedInput
   }
 
@@ -17211,6 +17240,7 @@ export namespace Prisma {
     rentPrice?: number | null
     priceStatus?: string
     imagePath?: string | null
+    imageData?: Buffer | null
   }
 
   export type ProductVariantUpdateManyMutationInput = {
@@ -17222,6 +17252,7 @@ export namespace Prisma {
     rentPrice?: NullableFloatFieldUpdateOperationsInput | number | null
     priceStatus?: StringFieldUpdateOperationsInput | string
     imagePath?: NullableStringFieldUpdateOperationsInput | string | null
+    imageData?: NullableBytesFieldUpdateOperationsInput | Buffer | null
   }
 
   export type ProductVariantUncheckedUpdateManyInput = {
@@ -17234,6 +17265,7 @@ export namespace Prisma {
     rentPrice?: NullableFloatFieldUpdateOperationsInput | number | null
     priceStatus?: StringFieldUpdateOperationsInput | string
     imagePath?: NullableStringFieldUpdateOperationsInput | string | null
+    imageData?: NullableBytesFieldUpdateOperationsInput | Buffer | null
   }
 
   export type StockItemCreateInput = {
@@ -18192,6 +18224,13 @@ export namespace Prisma {
     not?: NestedFloatNullableFilter<$PrismaModel> | number | null
   }
 
+  export type BytesNullableFilter<$PrismaModel = never> = {
+    equals?: Buffer | BytesFieldRefInput<$PrismaModel> | null
+    in?: Buffer[] | null
+    notIn?: Buffer[] | null
+    not?: NestedBytesNullableFilter<$PrismaModel> | Buffer | null
+  }
+
   export type ProductRelationFilter = {
     is?: ProductWhereInput
     isNot?: ProductWhereInput
@@ -18217,6 +18256,7 @@ export namespace Prisma {
     rentPrice?: SortOrder
     priceStatus?: SortOrder
     imagePath?: SortOrder
+    imageData?: SortOrder
   }
 
   export type ProductVariantAvgOrderByAggregateInput = {
@@ -18235,6 +18275,7 @@ export namespace Prisma {
     rentPrice?: SortOrder
     priceStatus?: SortOrder
     imagePath?: SortOrder
+    imageData?: SortOrder
   }
 
   export type ProductVariantMinOrderByAggregateInput = {
@@ -18247,6 +18288,7 @@ export namespace Prisma {
     rentPrice?: SortOrder
     priceStatus?: SortOrder
     imagePath?: SortOrder
+    imageData?: SortOrder
   }
 
   export type ProductVariantSumOrderByAggregateInput = {
@@ -18269,6 +18311,16 @@ export namespace Prisma {
     _sum?: NestedFloatNullableFilter<$PrismaModel>
     _min?: NestedFloatNullableFilter<$PrismaModel>
     _max?: NestedFloatNullableFilter<$PrismaModel>
+  }
+
+  export type BytesNullableWithAggregatesFilter<$PrismaModel = never> = {
+    equals?: Buffer | BytesFieldRefInput<$PrismaModel> | null
+    in?: Buffer[] | null
+    notIn?: Buffer[] | null
+    not?: NestedBytesNullableWithAggregatesFilter<$PrismaModel> | Buffer | null
+    _count?: NestedIntNullableFilter<$PrismaModel>
+    _min?: NestedBytesNullableFilter<$PrismaModel>
+    _max?: NestedBytesNullableFilter<$PrismaModel>
   }
 
   export type ProductVariantRelationFilter = {
@@ -18963,6 +19015,10 @@ export namespace Prisma {
     divide?: number
   }
 
+  export type NullableBytesFieldUpdateOperationsInput = {
+    set?: Buffer | null
+  }
+
   export type ProductUpdateOneRequiredWithoutVariantsNestedInput = {
     create?: XOR<ProductCreateWithoutVariantsInput, ProductUncheckedCreateWithoutVariantsInput>
     connectOrCreate?: ProductCreateOrConnectWithoutVariantsInput
@@ -19594,6 +19650,13 @@ export namespace Prisma {
     not?: NestedFloatNullableFilter<$PrismaModel> | number | null
   }
 
+  export type NestedBytesNullableFilter<$PrismaModel = never> = {
+    equals?: Buffer | BytesFieldRefInput<$PrismaModel> | null
+    in?: Buffer[] | null
+    notIn?: Buffer[] | null
+    not?: NestedBytesNullableFilter<$PrismaModel> | Buffer | null
+  }
+
   export type NestedFloatNullableWithAggregatesFilter<$PrismaModel = never> = {
     equals?: number | FloatFieldRefInput<$PrismaModel> | null
     in?: number[] | null
@@ -19608,6 +19671,16 @@ export namespace Prisma {
     _sum?: NestedFloatNullableFilter<$PrismaModel>
     _min?: NestedFloatNullableFilter<$PrismaModel>
     _max?: NestedFloatNullableFilter<$PrismaModel>
+  }
+
+  export type NestedBytesNullableWithAggregatesFilter<$PrismaModel = never> = {
+    equals?: Buffer | BytesFieldRefInput<$PrismaModel> | null
+    in?: Buffer[] | null
+    notIn?: Buffer[] | null
+    not?: NestedBytesNullableWithAggregatesFilter<$PrismaModel> | Buffer | null
+    _count?: NestedIntNullableFilter<$PrismaModel>
+    _min?: NestedBytesNullableFilter<$PrismaModel>
+    _max?: NestedBytesNullableFilter<$PrismaModel>
   }
 
   export type NestedFloatFilter<$PrismaModel = never> = {
@@ -19882,6 +19955,7 @@ export namespace Prisma {
     rentPrice?: number | null
     priceStatus?: string
     imagePath?: string | null
+    imageData?: Buffer | null
     stockItems?: StockItemCreateNestedManyWithoutVariantInput
   }
 
@@ -19894,6 +19968,7 @@ export namespace Prisma {
     rentPrice?: number | null
     priceStatus?: string
     imagePath?: string | null
+    imageData?: Buffer | null
     stockItems?: StockItemUncheckedCreateNestedManyWithoutVariantInput
   }
 
@@ -19935,6 +20010,7 @@ export namespace Prisma {
     rentPrice?: FloatNullableFilter<"ProductVariant"> | number | null
     priceStatus?: StringFilter<"ProductVariant"> | string
     imagePath?: StringNullableFilter<"ProductVariant"> | string | null
+    imageData?: BytesNullableFilter<"ProductVariant"> | Buffer | null
   }
 
   export type ProductCreateWithoutVariantsInput = {
@@ -20049,6 +20125,7 @@ export namespace Prisma {
     rentPrice?: number | null
     priceStatus?: string
     imagePath?: string | null
+    imageData?: Buffer | null
     product: ProductCreateNestedOneWithoutVariantsInput
   }
 
@@ -20062,6 +20139,7 @@ export namespace Prisma {
     rentPrice?: number | null
     priceStatus?: string
     imagePath?: string | null
+    imageData?: Buffer | null
   }
 
   export type ProductVariantCreateOrConnectWithoutStockItemsInput = {
@@ -20154,6 +20232,7 @@ export namespace Prisma {
     rentPrice?: NullableFloatFieldUpdateOperationsInput | number | null
     priceStatus?: StringFieldUpdateOperationsInput | string
     imagePath?: NullableStringFieldUpdateOperationsInput | string | null
+    imageData?: NullableBytesFieldUpdateOperationsInput | Buffer | null
     product?: ProductUpdateOneRequiredWithoutVariantsNestedInput
   }
 
@@ -20167,6 +20246,7 @@ export namespace Prisma {
     rentPrice?: NullableFloatFieldUpdateOperationsInput | number | null
     priceStatus?: StringFieldUpdateOperationsInput | string
     imagePath?: NullableStringFieldUpdateOperationsInput | string | null
+    imageData?: NullableBytesFieldUpdateOperationsInput | Buffer | null
   }
 
   export type SaleItemUpsertWithWhereUniqueWithoutStockItemInput = {
@@ -21247,6 +21327,7 @@ export namespace Prisma {
     rentPrice?: number | null
     priceStatus?: string
     imagePath?: string | null
+    imageData?: Buffer | null
   }
 
   export type ProductVariantUpdateWithoutProductInput = {
@@ -21258,6 +21339,7 @@ export namespace Prisma {
     rentPrice?: NullableFloatFieldUpdateOperationsInput | number | null
     priceStatus?: StringFieldUpdateOperationsInput | string
     imagePath?: NullableStringFieldUpdateOperationsInput | string | null
+    imageData?: NullableBytesFieldUpdateOperationsInput | Buffer | null
     stockItems?: StockItemUpdateManyWithoutVariantNestedInput
   }
 
@@ -21270,6 +21352,7 @@ export namespace Prisma {
     rentPrice?: NullableFloatFieldUpdateOperationsInput | number | null
     priceStatus?: StringFieldUpdateOperationsInput | string
     imagePath?: NullableStringFieldUpdateOperationsInput | string | null
+    imageData?: NullableBytesFieldUpdateOperationsInput | Buffer | null
     stockItems?: StockItemUncheckedUpdateManyWithoutVariantNestedInput
   }
 
@@ -21282,6 +21365,7 @@ export namespace Prisma {
     rentPrice?: NullableFloatFieldUpdateOperationsInput | number | null
     priceStatus?: StringFieldUpdateOperationsInput | string
     imagePath?: NullableStringFieldUpdateOperationsInput | string | null
+    imageData?: NullableBytesFieldUpdateOperationsInput | Buffer | null
   }
 
   export type StockItemCreateManyVariantInput = {

@@ -47,7 +47,8 @@ model ProductVariant {
   salePrice     Float?
   rentPrice     Float?
   priceStatus   String       @default("PENDING") // "PENDING" ou "ACTIVE"
-  imagePath     String?      // <--- AJOUTE CETTE LIGNE ICI
+  imagePath     String?      // Ancienne photo sur disque : gardée pour compatibilité (plus écrite)
+  imageData     Bytes?       // Photo JPEG compressée (max 800px, qualité 80) stockée dans la base
 
   stockItems    StockItem[]
 }

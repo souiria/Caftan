@@ -9,6 +9,15 @@ const Icons = {
   Print: () => <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
 }
 
+// Photo d'une variante : la data URL de la base d'abord, sinon l'ancien fichier sur disque
+const variantImageSrc = (variant: { imageUrl?: string | null; imagePath?: string | null } | null | undefined) => {
+  if (!variant) return ''
+  if (variant.imageUrl) return variant.imageUrl
+  const filePath = variant.imagePath
+  if (!filePath) return ''
+  return filePath.startsWith('http') || filePath.startsWith('data:') ? filePath : `file://${filePath}`
+}
+
 const getLocalDateString = (date: Date) => {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().split('T')[0]
 }
@@ -398,8 +407,8 @@ export default function RentalsScreen() {
                             onClick={() => selectStockItem(item)}
                             className={`cursor-pointer p-3 rounded-xl border-2 transition-all flex gap-3 items-center ${scannedItem?.id === item.id ? 'border-indigo-500 bg-indigo-50 shadow-sm' : 'border-slate-200 hover:border-indigo-300 bg-white'}`}
                           >
-                            {item.variant.imagePath ? (
-                              <img src={`file://${item.variant.imagePath}`} className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0" />
+                            {variantImageSrc(item.variant) ? (
+                              <img src={variantImageSrc(item.variant)} className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0" />
                             ) : (
                               <div className="w-12 h-12 bg-slate-100 rounded-lg shrink-0" />
                             )}

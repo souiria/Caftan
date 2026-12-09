@@ -14,6 +14,7 @@ type GroupedStockItem = {
   color: string
   size: string
   imagePath: string | null
+  imageUrl?: string | null
   stockType: string 
   
   totalGeneratedQty: number
@@ -69,6 +70,7 @@ export default function StockScreen() {
               color: variant.color,
               size: variant.size,
               imagePath: variant.imagePath,
+              imageUrl: variant.imageUrl || null,
               stockType: type,
               totalGeneratedQty,
               currentQty, 
@@ -231,9 +233,9 @@ export default function StockScreen() {
                     
                     {/* Colonne Image */}
                     <td className="p-4">
-                      {item.imagePath ? (
+                      {item.imageUrl || item.imagePath ? (
                         <img 
-                          src={item.imagePath.startsWith('http') ? item.imagePath : `file://${item.imagePath}`} 
+                          src={item.imageUrl || (item.imagePath!.startsWith('http') ? item.imagePath! : `file://${item.imagePath}`)} 
                           alt={item.productName} 
                           className="w-12 h-12 rounded-lg object-cover border border-slate-200 shadow-sm" 
                         />

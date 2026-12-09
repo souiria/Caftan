@@ -15,8 +15,17 @@ const Icons = {
 
 type VariantForm = { color: string; size: string; quantity: number; imagePath: string; previewUrl: string }
 type StockItem = { id: string; barcode: string; variantId: string; stockType: string; status: string }
-type ProductVariant = { id: string; productId: string; color: string; size: string; purchasePrice: number | null; salePrice: number | null; rentPrice: number | null; priceStatus: string; imagePath: string | null; stockItems: StockItem[] }
+type ProductVariant = { id: string; productId: string; color: string; size: string; purchasePrice: number | null; salePrice: number | null; rentPrice: number | null; priceStatus: string; imagePath: string | null; imageUrl?: string | null; stockItems: StockItem[] }
 type Product = { id: string; name: string; type: string; description: string | null; variants: ProductVariant[] }
+
+// Photo d'une variante : la data URL de la base d'abord, sinon l'ancien fichier sur disque, sinon rien
+const variantImageSrc = (variant: { imageUrl?: string | null; imagePath?: string | null } | null | undefined) => {
+  if (!variant) return ''
+  if (variant.imageUrl) return variant.imageUrl
+  const filePath = variant.imagePath
+  if (!filePath) return ''
+  return filePath.startsWith('http') || filePath.startsWith('data:') ? filePath : `file://${filePath}`
+}
 
 export default function ProductsScreen() {
   // 🔴 OPTIMISATION : On parse l'utilisateur une seule fois au montage de la page pour éviter de ralentir la frappe
@@ -194,16 +203,19 @@ export default function ProductsScreen() {
 
       for (let i = 0; i < variants.length; i++) {
         const v = variants[i]
-        let savedImagePath = v.imagePath
-        if (v.imagePath && !v.imagePath.startsWith('http')) {
-          savedImagePath = await (window as any).api.saveImageLocally(v.imagePath)
+        // La photo est compressée puis enregistrée dans la base (plus aucune copie sur le disque)
+        let imageDataUrl: string | null = null
+        if (v.imagePath) {
+          const saved = await (window as any).api.saveImageLocally(v.imagePath)
+          imageDataUrl = saved?.dataUrl || null
+          if (!imageDataUrl) toast.error(saved?.error || "La photo n'a pas pu être enregistrée.")
         }
         const cCode = v.color.substring(0, 3).toUpperCase()
         const sCode = v.size.substring(0, 3).toUpperCase()
         const barcodePrefix = `${pCode}-${tCode}-${cCode}-${sCode}-${Date.now()}-${i + 1}`
 
         await (window as any).api.createVariant({
-          productId: newProduct.id, barcodePrefix, color: v.color, size: v.size, quantity: Number(v.quantity), stockType, imagePath: savedImagePath,
+          productId: newProduct.id, barcodePrefix, color: v.color, size: v.size, quantity: Number(v.quantity), stockType, imageDataUrl,
           purchasePrice: purchasePrice.trim() !== '' ? Number(purchasePrice) : null,
           salePrice: salePrice.trim() !== '' ? Number(salePrice) : null,
           rentPrice: rentPrice.trim() !== '' ? Number(rentPrice) : null
@@ -227,8 +239,8 @@ export default function ProductsScreen() {
       salePrice: v.salePrice ? String(v.salePrice) : '',
       rentPrice: v.rentPrice ? String(v.rentPrice) : '',
       quantity: v.stockItems?.length || 0,
-      imagePath: v.imagePath || '',
-      previewUrl: v.imagePath ? (v.imagePath.startsWith('http') ? v.imagePath : `file://${v.imagePath}`) : ''
+      imagePath: '', // vide = photo inchangée
+      previewUrl: variantImageSrc(v)
     })
   }
 
@@ -247,9 +259,12 @@ export default function ProductsScreen() {
 
     setIsLoading(true)
     try {
-      let finalImagePath = editData.imagePath
-      if (editData.imagePath && !editData.imagePath.startsWith('http') && !editData.imagePath.includes('uploads')) {
-        finalImagePath = await (window as any).api.saveImageLocally(editData.imagePath)
+      // Photo inchangée si aucun nouveau fichier n'a été choisi
+      let imageDataUrl: string | null = null
+      if (editData.imagePath) {
+        const saved = await (window as any).api.saveImageLocally(editData.imagePath)
+        imageDataUrl = saved?.dataUrl || null
+        if (!imageDataUrl) toast.error(saved?.error || "La photo n'a pas pu être enregistrée.")
       }
       await (window as any).api.updateVariant({
         variantId: editingVariant.id,
@@ -257,7 +272,7 @@ export default function ProductsScreen() {
         salePrice: editData.salePrice.trim() !== '' ? Number(editData.salePrice) : null,
         rentPrice: editData.rentPrice.trim() !== '' ? Number(editData.rentPrice) : null,
         newQuantity: Number(editData.quantity),
-        imagePath: finalImagePath
+        imageDataUrl
       })
       toast.success('Produit mis à jour avec succès !')
       setEditingVariant(null)
@@ -573,8 +588,8 @@ export default function ProductsScreen() {
                         return (
                           <tr key={`${row.variant.id}-${row.stockType}-${idx}`} className={rowClass}>
                             <td className="p-4">
-                              {row.variant.imagePath ? (
-                                <img src={row.variant.imagePath.startsWith('http') ? row.variant.imagePath : `file://${row.variant.imagePath}`} alt="Produit" className="w-10 h-10 rounded object-cover border border-slate-200" />
+                              {variantImageSrc(row.variant) ? (
+                                <img src={variantImageSrc(row.variant)} alt="Produit" className="w-10 h-10 rounded object-cover border border-slate-200" />
                               ) : (
                                 <div className="w-10 h-10 bg-slate-100 border border-slate-200 rounded flex items-center justify-center text-xs text-slate-400">N/A</div>
                               )}

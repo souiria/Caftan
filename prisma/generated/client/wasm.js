@@ -144,7 +144,8 @@ exports.Prisma.ProductVariantScalarFieldEnum = {
   salePrice: 'salePrice',
   rentPrice: 'rentPrice',
   priceStatus: 'priceStatus',
-  imagePath: 'imagePath'
+  imagePath: 'imagePath',
+  imageData: 'imageData'
 };
 
 exports.Prisma.StockItemScalarFieldEnum = {
