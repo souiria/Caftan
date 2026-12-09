@@ -64,6 +64,16 @@ try {
 
     getCompany: () => ipcRenderer.invoke('get-company'),
     updateCompany: (data: any) => ipcRenderer.invoke('update-company', data),
+
+    // SAUVEGARDES DE LA BASE
+    backupNow: () => ipcRenderer.invoke('backup-now'),
+    listBackups: () => ipcRenderer.invoke('list-backups'),
+    openBackupsFolder: () => ipcRenderer.invoke('open-backups-folder'),
+    restoreBackup: (sourcePath?: string) => ipcRenderer.invoke('restore-backup', sourcePath),
+    chooseBackupFile: () => ipcRenderer.invoke('choose-backup-file'),
+
+    // FICHE CLIENT
+    getCustomerDetails: (customerId: string) => ipcRenderer.invoke('get-customer-details', customerId),
     // Réinitialisation complète
 resetDatabase: (user: any) => ipcRenderer.invoke('reset-database', user),  })
   

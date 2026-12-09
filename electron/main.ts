@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, shell, dialog } from 'electron'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -136,6 +136,91 @@ async function migrateImagesIntoDatabase() {
   }
 }
 
+// =========================================================
+// SAUVEGARDES DE LA BASE (les photos sont dedans, un fichier = tout)
+// =========================================================
+const BACKUP_KEEP = 7
+
+function backupsFolder() {
+  return path.join(app.getPath('documents'), 'Caftan', 'backups')
+}
+
+const pad2 = (value: number) => String(value).padStart(2, '0')
+const dayStamp = (date = new Date()) => `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
+const fullStamp = (date = new Date()) => `${dayStamp(date)}-${pad2(date.getHours())}${pad2(date.getMinutes())}`
+
+// Liste des sauvegardes, la plus récente en premier (le nom est triable)
+function listBackupFiles() {
+  try {
+    const folder = backupsFolder()
+    if (!fs.existsSync(folder)) return []
+    return fs.readdirSync(folder)
+      .filter((name) => /^caftan-store-\d{4}-\d{2}-\d{2}-\d{4}(-\d+)?\.db$/.test(name))
+      .map((name) => {
+        const filePath = path.join(folder, name)
+        const stat = fs.statSync(filePath)
+        return { name, path: filePath, sizeBytes: stat.size, date: stat.mtime.toISOString() }
+      })
+      .sort((a, b) => b.name.localeCompare(a.name))
+  } catch (err) {
+    console.error('[backup] lecture du dossier impossible', err)
+    return []
+  }
+}
+
+// Ne garde que les BACKUP_KEEP sauvegardes les plus récentes
+function pruneBackups() {
+  const files = listBackupFiles()
+  for (const file of files.slice(BACKUP_KEEP)) {
+    try {
+      fs.unlinkSync(file.path)
+      console.log('[backup] ancienne sauvegarde supprimée :', file.name)
+    } catch (err) {
+      console.error('[backup] suppression impossible :', file.name, err)
+    }
+  }
+}
+
+// Copie la base. force = false : une seule sauvegarde par jour (appel automatique).
+async function createBackup(force = false) {
+  try {
+    const folder = backupsFolder()
+    fs.mkdirSync(folder, { recursive: true })
+
+    const today = dayStamp()
+    if (!force) {
+      const existing = listBackupFiles().find((file) => file.name.includes(`-${today}-`))
+      if (existing) return { ok: true, skipped: true, path: existing.path, sizeBytes: existing.sizeBytes, error: null }
+    }
+
+    let target = path.join(folder, `caftan-store-${fullStamp()}.db`)
+    if (fs.existsSync(target)) target = path.join(folder, `caftan-store-${fullStamp()}-${Date.now()}.db`)
+
+    // VACUUM INTO : copie cohérente même si la base est ouverte (mode WAL)
+    try {
+      const escaped = target.replace(/\\/g, '\\\\').replace(/'/g, "''")
+      await prisma.$executeRawUnsafe(`VACUUM INTO '${escaped}'`)
+    } catch (err) {
+      console.error('[backup] VACUUM INTO impossible, copie simple du fichier', err)
+      fs.copyFileSync(dbPath, target)
+    }
+
+    pruneBackups()
+    const sizeBytes = fs.existsSync(target) ? fs.statSync(target).size : 0
+    console.log('[backup] sauvegarde créée :', target, sizeBytes, 'octets')
+    return { ok: true, skipped: false, path: target, sizeBytes, error: null }
+  } catch (err: any) {
+    console.error('[backup] échec de la sauvegarde', err)
+    return { ok: false, skipped: false, path: null, sizeBytes: 0, error: String(err?.message || err) }
+  }
+}
+
+// Une sauvegarde au démarrage, puis une vérification par heure (une seule copie par jour)
+function scheduleDailyBackup() {
+  createBackup(false)
+  setInterval(() => { createBackup(false) }, 60 * 60 * 1000)
+}
+
 async function upgradeDatabase() {
   await ensureImageColumn()
   if (!isDev) {
@@ -182,7 +267,7 @@ function createWindow() {
 }
 
 function setupDatabaseIPC() {
-  const handlers = ['login', 'get-users', 'create-user', 'update-user', 'get-products', 'create-product', 'create-variant', 'update-variant', 'save-image-locally', 'get-item-by-barcode', 'transfer-stock', 'get-active-rentals', 'create-rental', 'return-rental', 'get-available-rent-stock', 'get-dashboard-stats', 'create-sale', 'get-sales', 'update-sale-status', 'get-reports-data', 'get-missing-purchase-prices', 'get-categories', 'add-category', 'delete-category', 'get-fabrics', 'add-fabric', 'delete-fabric', 'get-customers', 'add-customer', 'update-customer', 'delete-customer', 'get-company', 'update-company']
+  const handlers = ['login', 'get-users', 'create-user', 'update-user', 'get-products', 'create-product', 'create-variant', 'update-variant', 'save-image-locally', 'get-item-by-barcode', 'transfer-stock', 'get-active-rentals', 'create-rental', 'return-rental', 'get-available-rent-stock', 'get-dashboard-stats', 'create-sale', 'get-sales', 'update-sale-status', 'get-reports-data', 'get-missing-purchase-prices', 'get-categories', 'add-category', 'delete-category', 'get-fabrics', 'add-fabric', 'delete-fabric', 'get-customers', 'add-customer', 'update-customer', 'delete-customer', 'get-company', 'update-company', 'backup-now', 'list-backups', 'open-backups-folder', 'restore-backup', 'choose-backup-file', 'get-customer-details']
   handlers.forEach(h => ipcMain.removeHandler(h))
 
   // La photo choisie est compressée en JPEG (max 800px, qualité 80) et renvoyée en data URL.
@@ -375,10 +460,45 @@ function setupDatabaseIPC() {
   ipcMain.handle('get-dashboard-stats', async (_, data) => {
     const { userId, role } = data || {}
     const today = new Date(); today.setHours(0, 0, 0, 0)
+    const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1)
     const salesWhere = role === 'SUPER_ADMIN' ? {} : { userId: userId }
     const todaySales = await prisma.sale.findMany({ where: { ...salesWhere, createdAt: { gte: today }, status: { in: ['COMPLETED', 'PENDING_DELIVERY', 'CANCELLED'] } } })
     const activeRentals = await prisma.reservation.findMany({ where: { status: 'ACTIVE_RENT' }, include: { customer: true, items: { include: { stockItem: { include: { variant: { include: { product: true } } } } } } } })
     const recentSales = await prisma.sale.findMany({ where: salesWhere, orderBy: { createdAt: 'desc' }, take: 10, include: { user: true } })
+
+    // RESTE À ENCAISSER : ventes en attente de livraison, même filtre de rôle que le CA du jour
+    const pendingSales = await prisma.sale.findMany({
+      where: { ...salesWhere, status: 'PENDING_DELIVERY' },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, ticketNumber: true, remainingAmount: true, createdAt: true, customer: { select: { fullName: true, phone: true } } }
+    })
+    const receivableTotal = pendingSales.reduce((acc: number, sale: any) => acc + Number(sale.remainingAmount || 0), 0)
+    const receivableItems = pendingSales.slice(0, 5).map((sale: any) => ({
+      id: sale.id,
+      ticketNumber: sale.ticketNumber,
+      label: sale.customer?.fullName || sale.ticketNumber,
+      customerName: sale.customer?.fullName || null,
+      amount: Number(sale.remainingAmount || 0),
+      createdAt: sale.createdAt
+    }))
+
+    // RETOURS AUJOURD'HUI : location active dont la date de retour tombe dans la journée (pas encore en retard)
+    const dueToday = activeRentals
+      .filter((rental: any) => {
+        const endTime = new Date(rental.endDate).getTime()
+        return endTime >= today.getTime() && endTime < tomorrow.getTime()
+      })
+      .sort((a: any, b: any) => new Date(a.endDate).getTime() - new Date(b.endDate).getTime())
+      .map((rental: any) => ({
+        id: rental.id,
+        reservationNum: rental.reservationNum,
+        customerName: rental.customer?.fullName || '',
+        phone: rental.customer?.phone || '',
+        productName: rental.items?.[0]?.stockItem?.variant?.product?.name || '',
+        color: rental.items?.[0]?.stockItem?.variant?.color || '',
+        size: rental.items?.[0]?.stockItem?.variant?.size || '',
+        endDate: rental.endDate
+      }))
 
     // select explicite : on n'a besoin que du nom / couleur / taille (inutile de charger les photos)
     const allProducts = await prisma.product.findMany({ select: { name: true, variants: { select: { color: true, size: true, stockItems: { select: { stockType: true, status: true } } } } } })
@@ -394,9 +514,13 @@ function setupDatabaseIPC() {
       todayRevenue: todaySales.reduce((acc: number, sale: any) => acc + (sale.status === 'CANCELLED' ? sale.advanceAmount : sale.finalAmount), 0),
       activeRentalsCount: activeRentals.length,
       totalStock: await prisma.stockItem.count({ where: { status: 'AVAILABLE' } }),
-      lateRentals: activeRentals.filter((r: any) => new Date(r.endDate).getTime() < new Date().getTime()), 
+      lateRentals: activeRentals
+        .filter((r: any) => new Date(r.endDate).getTime() < new Date().getTime())
+        .map((r: any) => ({ ...r, items: itemsWithVariantForRenderer(r.items) })),
       lowStockAlerts, 
-      recentActivity: recentSales.map((s: any) => ({ type: 'SALE', title: `Vente ${s.ticketNumber}`, date: s.createdAt, amount: s.status === 'CANCELLED' ? s.advanceAmount : s.finalAmount }))
+      recentActivity: recentSales.map((s: any) => ({ type: 'SALE', title: `Vente ${s.ticketNumber}`, date: s.createdAt, amount: s.status === 'CANCELLED' ? s.advanceAmount : s.finalAmount })),
+      receivable: { total: receivableTotal, count: pendingSales.length, items: receivableItems },
+      dueToday
     }
   })
 
@@ -434,6 +558,184 @@ function setupDatabaseIPC() {
     return company
   })
 // =========================================================
+  // SAUVEGARDES
+  // =========================================================
+  ipcMain.handle('backup-now', async () => await createBackup(true))
+  ipcMain.handle('list-backups', async () => ({ folder: backupsFolder(), backups: listBackupFiles() }))
+  ipcMain.handle('open-backups-folder', async () => {
+    try {
+      const folder = backupsFolder()
+      fs.mkdirSync(folder, { recursive: true })
+      const error = await shell.openPath(folder)
+      return { ok: !error, error: error || null }
+    } catch (err: any) {
+      return { ok: false, error: String(err?.message || err) }
+    }
+  })
+
+  // =========================================================
+  // RESTAURATION : remet un fichier de sauvegarde à la place de la base actuelle
+  // =========================================================
+  // Un vrai fichier SQLite commence par "SQLite format 3" (15 caractères + un octet nul)
+  const isSqliteFile = (filePath: string) => {
+    try {
+      const fd = fs.openSync(filePath, 'r')
+      const header = Buffer.alloc(16)
+      const read = fs.readSync(fd, header, 0, 16, 0)
+      fs.closeSync(fd)
+      return read >= 15 && header.toString('utf8', 0, 15) === 'SQLite format 3'
+    } catch (err) {
+      return false
+    }
+  }
+
+  const openBackupDialog = async () => {
+    return await dialog.showOpenDialog({
+      title: 'Choisir un fichier de sauvegarde',
+      buttonLabel: 'Choisir',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Sauvegarde Caftan (.db)', extensions: ['db'] },
+        { name: 'Tous les fichiers', extensions: ['*'] }
+      ]
+    })
+  }
+
+  // Ouvre seulement le sélecteur de fichier (aucune modification de la base)
+  ipcMain.handle('choose-backup-file', async () => {
+    try {
+      const result = await openBackupDialog()
+      if (result.canceled || result.filePaths.length === 0) return { ok: false, canceled: true, path: null, error: null }
+      return { ok: true, canceled: false, path: result.filePaths[0], error: null }
+    } catch (err: any) {
+      return { ok: false, canceled: false, path: null, error: String(err?.message || err) }
+    }
+  })
+
+  ipcMain.handle('restore-backup', async (_, sourcePath?: string) => {
+    try {
+      let chosen: string | null = typeof sourcePath === 'string' && sourcePath.length > 0 ? sourcePath : null
+      if (!chosen) {
+        const result = await openBackupDialog()
+        if (result.canceled || result.filePaths.length === 0) return { ok: false, canceled: true, error: null }
+        chosen = result.filePaths[0]
+      }
+
+      if (!chosen || !fs.existsSync(chosen)) return { ok: false, error: 'Fichier de sauvegarde introuvable.' }
+      if (!isSqliteFile(chosen)) {
+        return { ok: false, error: "Ce fichier n'est pas une sauvegarde Caftan : ce n'est pas une base SQLite." }
+      }
+
+      // 1. Copie de sécurité de la base actuelle. Le nom "pre-restore-*" la sort de la
+      //    rotation des 7 : elle n'est ni comptée ni supprimée automatiquement.
+      const folder = backupsFolder()
+      fs.mkdirSync(folder, { recursive: true })
+      const safetyPath = path.join(folder, `pre-restore-${fullStamp()}.db`)
+      let safetyOk = false
+      try {
+        const escaped = safetyPath.replace(/\\/g, '\\\\').replace(/'/g, "''")
+        await prisma.$executeRawUnsafe(`VACUUM INTO '${escaped}'`)
+        safetyOk = true
+      } catch (err) {
+        console.error('[restore] VACUUM INTO impossible, copie simple du fichier', err)
+        try {
+          fs.copyFileSync(dbPath, safetyPath)
+          safetyOk = true
+        } catch (copyErr) {
+          console.error('[restore] copie de sécurité impossible', copyErr)
+        }
+      }
+      if (!safetyOk) return { ok: false, error: "Impossible de créer la copie de sécurité. Restauration annulée, rien n'a été modifié." }
+
+      // 2. Fermer la base, retirer les fichiers WAL résiduels, poser le fichier choisi
+      await prisma.$disconnect()
+      for (const suffix of ['-wal', '-shm']) {
+        const side = `${dbPath}${suffix}`
+        try {
+          if (fs.existsSync(side)) fs.unlinkSync(side)
+        } catch (err) {
+          console.error('[restore] fichier annexe non supprimé', side, err)
+        }
+      }
+      fs.copyFileSync(chosen, dbPath)
+
+      console.log('[restore] base restaurée depuis', chosen, '| copie de sécurité :', safetyPath)
+      app.relaunch()
+      app.exit(0)
+      return { ok: true, path: chosen, safetyPath, error: null }
+    } catch (err: any) {
+      console.error('[restore] échec de la restauration', err)
+      return { ok: false, error: String(err?.message || err) }
+    }
+  })
+
+  // =========================================================
+  // FICHE CLIENT : achats, locations et totaux
+  // =========================================================
+  ipcMain.handle('get-customer-details', async (_, customerId) => {
+    const customer = await prisma.customer.findUnique({ where: { id: customerId } })
+    if (!customer) throw new Error('Client introuvable.')
+
+    const sales = await prisma.sale.findMany({
+      where: { customerId },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, ticketNumber: true, createdAt: true, totalAmount: true, finalAmount: true, remainingAmount: true, status: true, paymentMethod: true }
+    })
+
+    const reservationsRaw = await prisma.reservation.findMany({
+      where: { customerId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true, reservationNum: true, createdAt: true, startDate: true, endDate: true, status: true,
+        cautionAmount: true, cautionType: true, totalAmount: true, remainingAmount: true,
+        items: { select: { appliedRentPrice: true, stockItem: { select: { barcode: true, variant: { select: { color: true, size: true, product: { select: { name: true } } } } } } } }
+      }
+    })
+
+    const reservations = reservationsRaw.map((reservation: any) => ({
+      id: reservation.id,
+      reservationNum: reservation.reservationNum,
+      createdAt: reservation.createdAt,
+      startDate: reservation.startDate,
+      endDate: reservation.endDate,
+      status: reservation.status,
+      cautionAmount: Number(reservation.cautionAmount || 0),
+      cautionType: reservation.cautionType || null,
+      totalAmount: Number(reservation.totalAmount || 0),
+      remainingAmount: Number(reservation.remainingAmount || 0),
+      // pas de colonne lateFee en base : la pénalité est ajoutée au totalAmount au retour
+      items: (reservation.items || []).map((item: any) => ({
+        barcode: item.stockItem?.barcode || '',
+        productName: item.stockItem?.variant?.product?.name || '',
+        color: item.stockItem?.variant?.color || '',
+        size: item.stockItem?.variant?.size || '',
+        appliedRentPrice: Number(item.appliedRentPrice || 0)
+      }))
+    }))
+
+    const totalSpent = sales.filter((sale: any) => sale.status === 'COMPLETED').reduce((acc: number, sale: any) => acc + Number(sale.finalAmount || 0), 0)
+    const totalOutstanding = sales.filter((sale: any) => sale.status === 'PENDING_DELIVERY').reduce((acc: number, sale: any) => acc + Number(sale.remainingAmount || 0), 0)
+    const visitDates = [
+      ...sales.map((sale: any) => new Date(sale.createdAt).getTime()),
+      ...reservations.map((reservation: any) => new Date(reservation.createdAt).getTime())
+    ].filter((time) => !Number.isNaN(time))
+    const lastVisit = visitDates.length > 0 ? new Date(Math.max(...visitDates)).toISOString() : null
+
+    return {
+      customer,
+      sales,
+      reservations,
+      totals: {
+        totalSpent,
+        totalOutstanding,
+        rentalsCount: reservations.length,
+        purchasesCount: sales.length,
+        lastVisit
+      }
+    }
+  })
+
+  // =========================================================
   // RÉINITIALISATION COMPLÈTE (RÉSERVÉ À ABDOO)
   // =========================================================
   ipcMain.handle('reset-database', async (_, user) => {
@@ -483,4 +785,5 @@ app.whenReady().then(async () => {
   await upgradeDatabase()
   setupDatabaseIPC()
   createWindow()
+  scheduleDailyBackup()
 })
