@@ -36,3 +36,4 @@ dist/
 test/
 *.rar
 *.patch
+Add-Content .gitignore "prisma/dev.db"prisma/dev.db
