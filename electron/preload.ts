@@ -24,6 +24,7 @@ try {
     updateVariant: (data: any) => ipcRenderer.invoke('update-variant', data),
     transferStock: (data: any) => ipcRenderer.invoke('transfer-stock', data),
     saveImageLocally: (filePath: string) => ipcRenderer.invoke('save-image-locally', filePath),
+    printLabel: () => ipcRenderer.invoke('print-label'),
     getItemByBarcode: (barcode: string) => ipcRenderer.invoke('get-item-by-barcode', barcode),
     
     // ==========================================

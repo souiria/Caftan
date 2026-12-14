@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
-import Barcode from 'react-barcode'
+import { createPortal } from 'react-dom'
+import { QRCodeSVG } from 'qrcode.react'
 import toast from 'react-hot-toast'
 
 const Icons = {
@@ -66,6 +67,7 @@ export default function ProductsScreen() {
   const [transferDirection, setTransferDirection] = useState('SALE_TO_RENT')
 
   const [printData, setPrintData] = useState<{product: Product, variant: ProductVariant, items: StockItem[]} | null>(null)
+  const [printPicker, setPrintPicker] = useState<{product: Product, variant: ProductVariant, items: StockItem[]} | null>(null)
   const [showMissingPriceFilter, setShowMissingPriceFilter] = useState(false)
 
   // 🔴 OPTIMISATION : Décalage du chargement pour laisser le menu s'animer sans figer l'écran
@@ -165,7 +167,26 @@ export default function ProductsScreen() {
 
   const handlePrint = (product: Product, variant: ProductVariant, itemsToPrint: StockItem[]) => {
     setPrintData({ product, variant, items: itemsToPrint })
-    setTimeout(() => { window.print(); setPrintData(null) }, 500)
+    setTimeout(async () => {
+      try {
+        const api = (window as any).api
+        if (api?.printLabel) {
+          const res = await api.printLabel()
+          if (res && res.ok === false) toast.error(res.error || "L'impression a echoue.")
+        } else {
+          window.print()
+        }
+      } catch (e) {
+        toast.error("L'impression a echoue.")
+      } finally {
+        setPrintData(null)
+      }
+    }, 600)
+  }
+
+  const openPrintPicker = (product: Product, variant: ProductVariant, itemsToPrint: StockItem[]) => {
+    if (itemsToPrint.length <= 1) { handlePrint(product, variant, itemsToPrint); return }
+    setPrintPicker({ product, variant, items: itemsToPrint })
   }
 
   const addVariantRow = () => setVariants([...variants, { color: '', size: 'Standard', quantity: 1, imagePath: '', previewUrl: '' }])
@@ -212,7 +233,7 @@ export default function ProductsScreen() {
         }
         const cCode = v.color.substring(0, 3).toUpperCase()
         const sCode = v.size.substring(0, 3).toUpperCase()
-        const barcodePrefix = `${pCode}-${tCode}-${cCode}-${sCode}-${Date.now()}-${i + 1}`
+        const barcodePrefix = `${pCode}-${tCode}-${cCode}-${sCode}`
 
         await (window as any).api.createVariant({
           productId: newProduct.id, barcodePrefix, color: v.color, size: v.size, quantity: Number(v.quantity), stockType, imageDataUrl,
@@ -353,21 +374,80 @@ export default function ProductsScreen() {
             </div>
           )}
 
-          {printData && (
-            <div className="hidden print:block absolute inset-0 bg-white z-[99999] text-black">
-              <style>{`@media print { @page { size: A4; margin: 10mm; } body, html, #root { height: auto !important; overflow: visible !important; background: white !important; } }`}</style>
-              <div className="grid grid-cols-3 gap-6 p-4">
-                {printData.items.map((item) => (
-                  <div key={item.id} className="flex flex-col items-center justify-center p-4 border border-dashed border-slate-400 break-inside-avoid rounded-xl">
-                    <span className="text-sm font-black text-center uppercase mb-1">{printData.product.name} - {printData.product.type}</span>
-                    <span className="text-[11px] font-bold text-slate-600 mb-2">
-                      {printData.variant.color} • {printData.variant.size} • {item.stockType === 'SALE' ? 'VENTE' : 'LOCATION'}
-                    </span>
-                    <Barcode value={item.barcode} width={1.2} height={40} fontSize={12} background="transparent" />
-                  </div>
-                ))}
+          {printPicker && (
+            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 print:hidden">
+              <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+                <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                  <h3 className="font-black text-slate-800 text-lg">Imprimer une etiquette</h3>
+                  <button onClick={() => setPrintPicker(null)} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+                </div>
+                <div className="p-4 max-h-80 overflow-y-auto space-y-2">
+                  {printPicker.items.map((it) => (
+                    <div key={it.id} className="flex items-center justify-between gap-3 border border-slate-200 rounded-lg p-2">
+                      <div className="min-w-0">
+                        <p className="font-mono text-xs font-bold text-slate-700 truncate">{it.barcode}</p>
+                        <p className="text-[10px] font-bold uppercase text-slate-400">{it.status}</p>
+                      </div>
+                      <button
+                        onClick={() => {
+                          const p = printPicker
+                          if (!p) return
+                          setPrintPicker(null)
+                          handlePrint(p.product, p.variant, [it])
+                        }}
+                        className="px-3 py-1.5 bg-slate-800 text-white text-xs font-bold rounded-lg shrink-0"
+                      >Imprimer</button>
+                    </div>
+                  ))}
+                </div>
+                <div className="p-4 border-t border-slate-100 flex justify-end gap-2">
+                  <button onClick={() => setPrintPicker(null)} className="px-3 py-2 text-xs font-bold text-slate-500">Annuler</button>
+                  <button
+                    onClick={() => {
+                      const p = printPicker
+                      if (!p) return
+                      setPrintPicker(null)
+                      handlePrint(p.product, p.variant, p.items)
+                    }}
+                    className="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+                  >Imprimer tout ({printPicker.items.length})</button>
+                </div>
               </div>
             </div>
+          )}
+
+          {printData && createPortal(
+            <div className="hidden print:block bg-white text-black label-print-root">
+              <style>{`
+                @media print {
+                  @page { size: 40mm 16mm; margin: 0; }
+                  html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+                  #root { display: none !important; }
+                  .label-print-root { display: block !important; width: 40mm; }
+                  .label-40x16 { width: 40mm; height: 16mm; box-sizing: border-box; padding: 0.7mm 1mm; overflow: hidden; display: flex; flex-direction: row; align-items: center; gap: 1mm; page-break-after: always; break-after: page; }
+                  .label-40x16:last-child { page-break-after: auto; break-after: auto; }
+                  .label-40x16 .l-bc { flex: 0 0 14mm; width: 14mm; height: 14mm; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+                  .label-40x16 .l-bc svg { display: block; width: 14mm; height: 14mm; }
+                  .label-40x16 .l-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 0.6mm; }
+                  .label-40x16 .l-name { font: 800 6.5pt/1.05 Arial, sans-serif; width: 100%; max-height: 5.2mm; overflow: hidden; text-align: left; text-transform: uppercase; }
+                  .label-40x16 .l-price { font: 800 10pt/1 Arial, sans-serif; width: 100%; white-space: nowrap; overflow: hidden; }
+                  .label-40x16 > * { position: relative; top: 2mm; }
+                }
+              `}</style>
+              {printData.items.map((item) => {
+                const unitPrice = item.stockType === 'RENT' ? printData.variant.rentPrice : printData.variant.salePrice
+                return (
+                  <div key={item.id} className="label-40x16">
+                    <div className="l-bc"><QRCodeSVG value={item.barcode} level="M" /></div>
+                    <div className="l-txt">
+                      <span className="l-name">{printData.product.name} {printData.variant.color} {printData.variant.size}</span>
+                      {unitPrice != null && <span className="l-price">{Math.round(Number(unitPrice))} DH</span>}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>,
+            document.body
           )}
 
           <div className="max-w-7xl mx-auto space-y-8 pb-10 animate-in fade-in duration-500 relative print:hidden">
@@ -624,7 +704,7 @@ export default function ProductsScreen() {
                             
                             <td className="p-4 text-center">
                               <div className="flex items-center justify-center gap-2">
-                                <button onClick={() => handlePrint(row.product, row.variant, row.items)} className="p-2 bg-slate-100 text-slate-600 hover:bg-slate-800 hover:text-white rounded-lg transition-colors" title={`Imprimer codes ${row.stockType === 'SALE' ? 'Vente' : 'Location'}`}>
+                                <button onClick={() => openPrintPicker(row.product, row.variant, row.items)} className="p-2 bg-slate-100 text-slate-600 hover:bg-slate-800 hover:text-white rounded-lg transition-colors" title={`Imprimer codes ${row.stockType === 'SALE' ? 'Vente' : 'Location'}`}>
                                   <Icons.Print />
                                 </button>
                                 

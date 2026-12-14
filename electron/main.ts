@@ -287,7 +287,28 @@ function setupDatabaseIPC() {
 
   const hashPassword = (password: string) => crypto.createHash('sha256').update(password).digest('hex')
 
-  ipcMain.handle('login', async (_, data) => {
+  // --- Impression directe des etiquettes 40 x 16 mm ---
+// Le format est impose a la printer : on ne depend plus des preferences Windows.
+ipcMain.handle('print-label', async () => {
+  const wc = win?.webContents
+  if (!wc) return { ok: false, error: 'Fenetre introuvable' }
+  return await new Promise<{ ok: boolean, error?: string }>((resolve) => {
+    wc.print(
+      {
+        silent: true,
+        printBackground: true,
+        margins: { marginType: 'none' },
+        pageSize: { width: 40000, height: 16000 },
+        dpi: { horizontal: 203, vertical: 203 }
+      },
+      (success: boolean, failureReason: string) => {
+        resolve({ ok: success, error: success ? undefined : failureReason })
+      }
+    )
+  })
+})
+
+ipcMain.handle('login', async (_, data) => {
     const { username, password } = data
     if (username === 'Abdoo' && password === 'Abdoo.863') return { id: 'master-admin', username: 'Abdoo', role: 'SUPER_ADMIN', isActive: true }
     const user = await prisma.user.findFirst({ where: { username: username.toLowerCase() } })
