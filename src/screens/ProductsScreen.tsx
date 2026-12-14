@@ -420,24 +420,23 @@ export default function ProductsScreen() {
             <div className="hidden print:block bg-white text-black label-print-root">
               <style>{`
                 @media print {
-                  @page { size: 40mm 16mm; margin: 0; }
+                  @page { size: 50mm 25mm; margin: 0; }
                   html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
                   #root { display: none !important; }
-                  .label-print-root { display: block !important; width: 40mm; }
-                  .label-40x16 { width: 40mm; height: 16mm; box-sizing: border-box; padding: 0.7mm 1mm; overflow: hidden; display: flex; flex-direction: row; align-items: center; gap: 1mm; page-break-after: always; break-after: page; }
-                  .label-40x16:last-child { page-break-after: auto; break-after: auto; }
-                  .label-40x16 .l-bc { flex: 0 0 14mm; width: 14mm; height: 14mm; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-                  .label-40x16 .l-bc svg { display: block; width: 14mm; height: 14mm; }
-                  .label-40x16 .l-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 0.6mm; }
-                  .label-40x16 .l-name { font: 800 6.5pt/1.05 Arial, sans-serif; width: 100%; max-height: 5.2mm; overflow: hidden; text-align: left; text-transform: uppercase; }
-                  .label-40x16 .l-price { font: 800 10pt/1 Arial, sans-serif; width: 100%; white-space: nowrap; overflow: hidden; }
-                  .label-40x16 > * { position: relative; top: 2mm; }
+                  .label-print-root { display: block !important; width: 50mm; }
+                  .label-50x25 { width: 50mm; height: 25mm; box-sizing: border-box; padding: 6mm 4mm 4mm 4mm; overflow: hidden; display: flex; flex-direction: row; align-items: stretch; gap: 2mm; page-break-after: always; break-after: page; }
+                  .label-50x25:last-child { page-break-after: auto; break-after: auto; }
+                  .label-50x25 .l-bc { flex: 0 0 15mm; width: 15mm; height: 15mm; align-self: center; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+                  .label-50x25 .l-bc svg { display: block; width: 15mm; height: 15mm; }
+                  .label-50x25 .l-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 0.7mm; }
+                  .label-50x25 .l-name { font: 800 8pt/1.05 Arial, sans-serif; width: 100%; overflow: hidden; text-align: left; text-transform: uppercase; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; margin-top: -0.3mm; }
+                  .label-50x25 .l-price { font: 800 14pt/1 Arial, sans-serif; width: 100%; white-space: nowrap; overflow: hidden; margin-bottom: -0.76mm; }
                 }
               `}</style>
               {printData.items.map((item) => {
                 const unitPrice = item.stockType === 'RENT' ? printData.variant.rentPrice : printData.variant.salePrice
                 return (
-                  <div key={item.id} className="label-40x16">
+                  <div key={item.id} className="label-50x25">
                     <div className="l-bc"><QRCodeSVG value={item.barcode} level="M" /></div>
                     <div className="l-txt">
                       <span className="l-name">{printData.product.name} {printData.variant.color} {printData.variant.size}</span>

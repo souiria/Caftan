@@ -287,7 +287,7 @@ function setupDatabaseIPC() {
 
   const hashPassword = (password: string) => crypto.createHash('sha256').update(password).digest('hex')
 
-  // --- Impression directe des etiquettes 40 x 16 mm ---
+  // --- Impression directe des etiquettes 50 x 25 mm ---
 // Le format est impose a la printer : on ne depend plus des preferences Windows.
 ipcMain.handle('print-label', async () => {
   const wc = win?.webContents
@@ -298,7 +298,7 @@ ipcMain.handle('print-label', async () => {
         silent: true,
         printBackground: true,
         margins: { marginType: 'none' },
-        pageSize: { width: 40000, height: 16000 },
+        pageSize: { width: 50000, height: 25000 },
         dpi: { horizontal: 203, vertical: 203 }
       },
       (success: boolean, failureReason: string) => {
