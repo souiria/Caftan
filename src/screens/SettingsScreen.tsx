@@ -25,11 +25,13 @@ const formatBackupDate = (value: string | null) => {
 }
 
 export default function SettingsScreen() {
-  const [activeTab, setActiveTab] = useState<'CATEGORIES' | 'FABRICS' | 'CUSTOMERS' | 'BACKUP'>('CUSTOMERS')
+  const [activeTab, setActiveTab] = useState<'CATEGORIES' | 'FABRICS' | 'CUSTOMERS' | 'SUPPLIERS' | 'SIZES' | 'BACKUP'>('CUSTOMERS')
 
   const [categories, setCategories] = useState<any[]>([])
   const [fabrics, setFabrics] = useState<any[]>([])
   const [customers, setCustomers] = useState<any[]>([])
+  const [suppliers, setSuppliers] = useState<any[]>([])
+  const [sizes, setSizes] = useState<any[]>([])
   const [isLoading, setIsLoading] = useState(false)
 
   const [newItemName, setNewItemName] = useState('')
@@ -38,6 +40,8 @@ export default function SettingsScreen() {
   const [restoreTarget, setRestoreTarget] = useState<{ path: string, name: string, date?: string | null, sizeBytes?: number } | null>(null)
   const [isRestoring, setIsRestoring] = useState(false)
   const [customerModal, setCustomerModal] = useState<{ isOpen: boolean, mode: 'ADD' | 'EDIT', data: any }>({ isOpen: false, mode: 'ADD', data: {} })
+  const [supplierModal, setSupplierModal] = useState<{ isOpen: boolean, mode: 'ADD' | 'EDIT', data: any }>({ isOpen: false, mode: 'ADD', data: {} })
+  const [sizeModal, setSizeModal] = useState<{ isOpen: boolean, mode: 'ADD' | 'EDIT', data: any }>({ isOpen: false, mode: 'ADD', data: {} })
 
   useEffect(() => {
     loadData()
@@ -120,6 +124,8 @@ export default function SettingsScreen() {
       if ((window as any).api.getCategories) setCategories(await (window as any).api.getCategories())
       if ((window as any).api.getFabrics) setFabrics(await (window as any).api.getFabrics())
       if ((window as any).api.getCustomers) setCustomers(await (window as any).api.getCustomers())
+      if ((window as any).api.getSuppliers) setSuppliers(await (window as any).api.getSuppliers())
+      if ((window as any).api.getSizes) setSizes(await (window as any).api.getSizes())
     } catch (error) {
       toast.error('Erreur de chargement des données')
     } finally {
@@ -176,6 +182,101 @@ export default function SettingsScreen() {
     } catch (error) { toast.error('Impossible de supprimer un client ayant des transactions existantes.') }
   }
 
+  const handleSupplierSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const name = String(supplierModal.data.name || '').trim()
+    if (!name) return toast.error('Le nom du fournisseur est obligatoire.')
+    try {
+      if (supplierModal.mode === 'ADD') {
+        await (window as any).api.createSupplier({ name, phone: supplierModal.data.phone, note: supplierModal.data.note })
+        toast.success('Fournisseur ajouté !')
+      } else {
+        await (window as any).api.updateSupplier({
+          id: supplierModal.data.id,
+          name,
+          phone: supplierModal.data.phone,
+          note: supplierModal.data.note,
+          isActive: supplierModal.data.isActive !== false
+        })
+        toast.success('Fournisseur mis à jour !')
+      }
+      setSupplierModal({ isOpen: false, mode: 'ADD', data: {} })
+      loadData()
+    } catch (error: any) {
+      toast.error(error?.message || "Erreur lors de l'enregistrement du fournisseur.")
+    }
+  }
+
+  // Désactiver ne supprime rien : les anciens articles gardent leur fournisseur,
+  // il disparaît seulement des listes de choix.
+  const handleToggleSupplier = async (supplier: any) => {
+    try {
+      await (window as any).api.setSupplierActive({ id: supplier.id, isActive: supplier.isActive === false })
+      toast.success(supplier.isActive === false ? 'Fournisseur réactivé' : 'Fournisseur désactivé')
+      loadData()
+    } catch (error: any) {
+      toast.error(error?.message || 'Erreur lors du changement de statut.')
+    }
+  }
+
+  const handleDeleteSupplier = async (supplier: any) => {
+    if (!window.confirm(`Supprimer définitivement « ${supplier.name} » ?`)) return
+    try {
+      await (window as any).api.deleteSupplier(supplier.id)
+      toast.success('Fournisseur supprimé !')
+      loadData()
+    } catch (error: any) {
+      toast.error(error?.message || 'Suppression impossible.')
+    }
+  }
+
+  const handleSizeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const name = String(sizeModal.data.name || '').trim()
+    if (!name) return toast.error('Le nom de la taille est obligatoire.')
+    try {
+      if (sizeModal.mode === 'ADD') {
+        await (window as any).api.createSize({ name, sortOrder: sizeModal.data.sortOrder })
+        toast.success('Taille ajoutée !')
+      } else {
+        await (window as any).api.updateSize({
+          id: sizeModal.data.id,
+          name,
+          sortOrder: sizeModal.data.sortOrder,
+          isActive: sizeModal.data.isActive !== false
+        })
+        toast.success('Taille mise à jour !')
+      }
+      setSizeModal({ isOpen: false, mode: 'ADD', data: {} })
+      loadData()
+    } catch (error: any) {
+      toast.error(error?.message || "Erreur lors de l'enregistrement de la taille.")
+    }
+  }
+
+  // Désactiver ne supprime rien : les articles déjà créés gardent leur taille,
+  // elle disparaît seulement des listes de choix.
+  const handleToggleSize = async (size: any) => {
+    try {
+      await (window as any).api.setSizeActive({ id: size.id, isActive: size.isActive === false })
+      toast.success(size.isActive === false ? 'Taille réactivée' : 'Taille désactivée')
+      loadData()
+    } catch (error: any) {
+      toast.error(error?.message || 'Erreur lors du changement de statut.')
+    }
+  }
+
+  const handleDeleteSize = async (size: any) => {
+    if (!window.confirm(`Supprimer définitivement « ${size.name} » ?`)) return
+    try {
+      await (window as any).api.deleteSize(size.id)
+      toast.success('Taille supprimée !')
+      loadData()
+    } catch (error: any) {
+      toast.error(error?.message || 'Suppression impossible.')
+    }
+  }
+
   const simpleList = activeTab === 'FABRICS' ? fabrics : categories
 
   return (
@@ -205,6 +306,8 @@ export default function SettingsScreen() {
           <button onClick={() => setActiveTab('CUSTOMERS')} className={`ui-tab ${activeTab === 'CUSTOMERS' ? 'is-active' : ''}`}>Base clients</button>
           <button onClick={() => setActiveTab('CATEGORIES')} className={`ui-tab ${activeTab === 'CATEGORIES' ? 'is-active' : ''}`}>Noms (produits)</button>
           <button onClick={() => setActiveTab('FABRICS')} className={`ui-tab ${activeTab === 'FABRICS' ? 'is-active' : ''}`}>Tissus (types)</button>
+          <button onClick={() => setActiveTab('SUPPLIERS')} className={`ui-tab ${activeTab === 'SUPPLIERS' ? 'is-active' : ''}`}>Fournisseurs</button>
+          <button onClick={() => setActiveTab('SIZES')} className={`ui-tab ${activeTab === 'SIZES' ? 'is-active' : ''}`}>Tailles</button>
           <button onClick={() => { setActiveTab('BACKUP'); loadBackups() }} className={`ui-tab ${activeTab === 'BACKUP' ? 'is-active' : ''}`}>Sauvegarde</button>
         </div>
 
@@ -248,6 +351,116 @@ export default function SettingsScreen() {
                   </tbody>
                 </table>
               </div>
+            </div>
+          )}
+
+          {/* FOURNISSEURS */}
+          {activeTab === 'SUPPLIERS' && (
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <span className="ui-label">Liste des fournisseurs ({suppliers.length})</span>
+                <button onClick={() => setSupplierModal({ isOpen: true, mode: 'ADD', data: {} })} className="ui-btn is-primary">
+                  <Icons.Plus /> Nouveau fournisseur
+                </button>
+              </div>
+              <div className="ui-card overflow-hidden" style={{ boxShadow: 'none' }}>
+                <table className="ui-table">
+                  <thead>
+                    <tr><th>Nom</th><th>Téléphone</th><th>Note</th><th>Variantes</th><th>Statut</th><th className="r">Actions</th></tr>
+                  </thead>
+                  <tbody>
+                    {isLoading && suppliers.length === 0 ? (
+                      <tr><td colSpan={6} style={{ textAlign: 'center', padding: 24, fontStyle: 'italic' }}>Chargement...</td></tr>
+                    ) : suppliers.length === 0 ? (
+                      <tr><td colSpan={6} style={{ textAlign: 'center', padding: 24, fontStyle: 'italic' }}>Aucun fournisseur. Ajoutez-en un ici, ou depuis la page Produits.</td></tr>
+                    ) : (
+                      suppliers.map((supplier: any) => (
+                        <tr key={supplier.id}>
+                          <td className="strong">{supplier.name}</td>
+                          <td>{supplier.phone || '-'}</td>
+                          <td>{supplier.note || '-'}</td>
+                          <td>{supplier._count?.variants ?? 0}</td>
+                          <td>
+                            <span className={`ui-chip is-count ${supplier.isActive === false ? 'is-red' : 'is-green'}`}>
+                              {supplier.isActive === false ? 'Inactif' : 'Actif'}
+                            </span>
+                          </td>
+                          <td className="r">
+                            <div className="flex items-center justify-end gap-2">
+                              <button onClick={() => setSupplierModal({ isOpen: true, mode: 'EDIT', data: supplier })} className="ui-btn is-small is-outline" title="Modifier"><Icons.Edit /></button>
+                              <button onClick={() => handleToggleSupplier(supplier)} className={`ui-btn is-small ${supplier.isActive === false ? 'is-primary' : 'is-outline'}`} title={supplier.isActive === false ? 'Réactiver' : 'Désactiver'}>
+                                {supplier.isActive === false ? 'Réactiver' : 'Désactiver'}
+                              </button>
+                              {!(supplier._count?.variants > 0) && (
+                                <button onClick={() => handleDeleteSupplier(supplier)} className="ui-btn is-small is-danger" title="Supprimer"><Icons.Trash /></button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <p style={{ fontSize: 11, color: 'var(--ui-ink3)', lineHeight: 1.5 }}>
+                Un fournisseur désactivé disparaît des listes de choix, mais les articles déjà liés le gardent.
+                La suppression n'est proposée que pour un fournisseur encore utilisé par aucune variante.
+              </p>
+            </div>
+          )}
+
+          {/* TAILLES */}
+          {activeTab === 'SIZES' && (
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <span className="ui-label">Liste des tailles ({sizes.length})</span>
+                <button onClick={() => setSizeModal({ isOpen: true, mode: 'ADD', data: {} })} className="ui-btn is-primary">
+                  <Icons.Plus /> Nouvelle taille
+                </button>
+              </div>
+              <div className="ui-card overflow-hidden" style={{ boxShadow: 'none' }}>
+                <table className="ui-table">
+                  <thead>
+                    <tr><th>Taille</th><th>Ordre</th><th>Variantes</th><th>Statut</th><th className="r">Actions</th></tr>
+                  </thead>
+                  <tbody>
+                    {isLoading && sizes.length === 0 ? (
+                      <tr><td colSpan={5} style={{ textAlign: 'center', padding: 24, fontStyle: 'italic' }}>Chargement...</td></tr>
+                    ) : sizes.length === 0 ? (
+                      <tr><td colSpan={5} style={{ textAlign: 'center', padding: 24, fontStyle: 'italic' }}>Aucune taille. Ajoutez-en une ici, ou depuis la page Produits.</td></tr>
+                    ) : (
+                      sizes.map((size: any) => (
+                        <tr key={size.id}>
+                          <td className="strong">{size.name}</td>
+                          <td>{size.sortOrder ?? 0}</td>
+                          <td>{size._count?.variants ?? 0}</td>
+                          <td>
+                            <span className={`ui-chip is-count ${size.isActive === false ? 'is-red' : 'is-green'}`}>
+                              {size.isActive === false ? 'Inactif' : 'Actif'}
+                            </span>
+                          </td>
+                          <td className="r">
+                            <div className="flex items-center justify-end gap-2">
+                              <button onClick={() => setSizeModal({ isOpen: true, mode: 'EDIT', data: size })} className="ui-btn is-small is-outline" title="Modifier"><Icons.Edit /></button>
+                              <button onClick={() => handleToggleSize(size)} className={`ui-btn is-small ${size.isActive === false ? 'is-primary' : 'is-outline'}`} title={size.isActive === false ? 'Réactiver' : 'Désactiver'}>
+                                {size.isActive === false ? 'Réactiver' : 'Désactiver'}
+                              </button>
+                              {!(size._count?.variants > 0) && (
+                                <button onClick={() => handleDeleteSize(size)} className="ui-btn is-small is-danger" title="Supprimer"><Icons.Trash /></button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <p style={{ fontSize: 11, color: 'var(--ui-ink3)', lineHeight: 1.5 }}>
+                Une taille désactivée disparaît des listes de choix, mais les articles déjà créés la gardent.
+                L'ordre décide de l'ordre d'affichage dans les formulaires. Renommer une taille renomme aussi les articles qui l'utilisent.
+                La suppression n'est proposée que pour une taille encore utilisée par aucune variante.
+              </p>
             </div>
           )}
 
@@ -418,6 +631,80 @@ export default function SettingsScreen() {
               </div>
               <div className="flex justify-end gap-2 mt-2">
                 <button type="button" onClick={() => setCustomerModal({ isOpen: false, mode: 'ADD', data: {} })} className="ui-btn is-outline">Annuler</button>
+                <button type="submit" className="ui-btn is-primary">Enregistrer</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODALE FOURNISSEUR */}
+      {supplierModal.isOpen && (
+        <div className="ui-overlay">
+          <div className="ui-modal" style={{ maxWidth: 520 }}>
+            <div className="flex items-center justify-between">
+              <h3>{supplierModal.mode === 'ADD' ? 'Nouveau fournisseur' : 'Modifier le fournisseur'}</h3>
+              <button onClick={() => setSupplierModal({ isOpen: false, mode: 'ADD', data: {} })} className="ui-btn is-small is-outline">✕</button>
+            </div>
+            <form onSubmit={handleSupplierSubmit} className="flex flex-col gap-3 mt-4">
+              <div>
+                <div className="ui-label" style={{ fontSize: 10 }}>Nom du fournisseur *</div>
+                <input type="text" required value={supplierModal.data.name || ''} onChange={e => setSupplierModal({ ...supplierModal, data: { ...supplierModal.data, name: e.target.value } })} className="ui-input mt-1" placeholder="ex: Atelier Beni Makada" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <div className="ui-label" style={{ fontSize: 10 }}>Téléphone</div>
+                  <input type="text" value={supplierModal.data.phone || ''} onChange={e => setSupplierModal({ ...supplierModal, data: { ...supplierModal.data, phone: e.target.value } })} className="ui-input mt-1" placeholder="Optionnel" />
+                </div>
+                <div>
+                  <div className="ui-label" style={{ fontSize: 10 }}>Statut</div>
+                  <select value={supplierModal.data.isActive === false ? 'INACTIVE' : 'ACTIVE'} onChange={e => setSupplierModal({ ...supplierModal, data: { ...supplierModal.data, isActive: e.target.value === 'ACTIVE' } })} className="ui-input mt-1">
+                    <option value="ACTIVE">Actif</option>
+                    <option value="INACTIVE">Inactif</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <div className="ui-label" style={{ fontSize: 10 }}>Note</div>
+                <input type="text" value={supplierModal.data.note || ''} onChange={e => setSupplierModal({ ...supplierModal, data: { ...supplierModal.data, note: e.target.value } })} className="ui-input mt-1" placeholder="Adresse, contact, délai... (optionnel)" />
+              </div>
+              <div className="flex justify-end gap-2 mt-2">
+                <button type="button" onClick={() => setSupplierModal({ isOpen: false, mode: 'ADD', data: {} })} className="ui-btn is-outline">Annuler</button>
+                <button type="submit" className="ui-btn is-primary">Enregistrer</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODALE TAILLE */}
+      {sizeModal.isOpen && (
+        <div className="ui-overlay">
+          <div className="ui-modal" style={{ maxWidth: 460 }}>
+            <div className="flex items-center justify-between">
+              <h3>{sizeModal.mode === 'ADD' ? 'Nouvelle taille' : 'Modifier la taille'}</h3>
+              <button onClick={() => setSizeModal({ isOpen: false, mode: 'ADD', data: {} })} className="ui-btn is-small is-outline">✕</button>
+            </div>
+            <form onSubmit={handleSizeSubmit} className="flex flex-col gap-3 mt-4">
+              <div>
+                <div className="ui-label" style={{ fontSize: 10 }}>Taille *</div>
+                <input type="text" required value={sizeModal.data.name || ''} onChange={e => setSizeModal({ ...sizeModal, data: { ...sizeModal.data, name: e.target.value } })} className="ui-input mt-1" placeholder="ex: M, XL, Standard" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <div className="ui-label" style={{ fontSize: 10 }}>Ordre</div>
+                  <input type="number" value={sizeModal.data.sortOrder ?? ''} onChange={e => setSizeModal({ ...sizeModal, data: { ...sizeModal.data, sortOrder: e.target.value === '' ? undefined : Number(e.target.value) } })} className="ui-input mt-1" placeholder="0" />
+                </div>
+                <div>
+                  <div className="ui-label" style={{ fontSize: 10 }}>Statut</div>
+                  <select value={sizeModal.data.isActive === false ? 'INACTIVE' : 'ACTIVE'} onChange={e => setSizeModal({ ...sizeModal, data: { ...sizeModal.data, isActive: e.target.value === 'ACTIVE' } })} className="ui-input mt-1">
+                    <option value="ACTIVE">Actif</option>
+                    <option value="INACTIVE">Inactif</option>
+                  </select>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 mt-2">
+                <button type="button" onClick={() => setSizeModal({ isOpen: false, mode: 'ADD', data: {} })} className="ui-btn is-outline">Annuler</button>
                 <button type="submit" className="ui-btn is-primary">Enregistrer</button>
               </div>
             </form>

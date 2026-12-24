@@ -145,13 +145,18 @@ exports.Prisma.ProductVariantScalarFieldEnum = {
   rentPrice: 'rentPrice',
   priceStatus: 'priceStatus',
   imagePath: 'imagePath',
-  imageData: 'imageData'
+  imageData: 'imageData',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt',
+  supplierName: 'supplierName',
+  supplierId: 'supplierId'
 };
 
 exports.Prisma.StockItemScalarFieldEnum = {
   id: 'id',
   barcode: 'barcode',
   variantId: 'variantId',
+  arrivageId: 'arrivageId',
   stockType: 'stockType',
   status: 'status',
   addedDate: 'addedDate'
@@ -176,6 +181,9 @@ exports.Prisma.SaleScalarFieldEnum = {
   remainingAmount: 'remainingAmount',
   paymentMethod: 'paymentMethod',
   status: 'status',
+  cancelledAt: 'cancelledAt',
+  cancelledBy: 'cancelledBy',
+  refundAmount: 'refundAmount',
   userId: 'userId',
   customerId: 'customerId',
   createdAt: 'createdAt'
@@ -236,9 +244,38 @@ exports.Prisma.CategoryScalarFieldEnum = {
   name: 'name'
 };
 
+exports.Prisma.SupplierScalarFieldEnum = {
+  id: 'id',
+  name: 'name',
+  phone: 'phone',
+  note: 'note',
+  isActive: 'isActive',
+  createdAt: 'createdAt'
+};
+
+exports.Prisma.ArrivageScalarFieldEnum = {
+  id: 'id',
+  variantId: 'variantId',
+  date: 'date',
+  quantity: 'quantity',
+  purchasePrice: 'purchasePrice',
+  supplierId: 'supplierId',
+  note: 'note',
+  createdBy: 'createdBy',
+  createdAt: 'createdAt'
+};
+
 exports.Prisma.FabricScalarFieldEnum = {
   id: 'id',
   name: 'name'
+};
+
+exports.Prisma.SizeScalarFieldEnum = {
+  id: 'id',
+  name: 'name',
+  sortOrder: 'sortOrder',
+  isActive: 'isActive',
+  createdAt: 'createdAt'
 };
 
 exports.Prisma.CompanySettingsScalarFieldEnum = {
@@ -250,6 +287,11 @@ exports.Prisma.CompanySettingsScalarFieldEnum = {
   ice: 'ice',
   message: 'message',
   rentalConditions: 'rentalConditions',
+  displayEnabled: 'displayEnabled',
+  displayPort: 'displayPort',
+  displayBaud: 'displayBaud',
+  displayProtocol: 'displayProtocol',
+  displayDecimal: 'displayDecimal',
   updatedAt: 'updatedAt'
 };
 
@@ -277,7 +319,10 @@ exports.Prisma.ModelName = {
   ReservationItem: 'ReservationItem',
   AuditLog: 'AuditLog',
   Category: 'Category',
+  Supplier: 'Supplier',
+  Arrivage: 'Arrivage',
   Fabric: 'Fabric',
+  Size: 'Size',
   CompanySettings: 'CompanySettings'
 };
 

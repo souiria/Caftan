@@ -50,7 +50,14 @@ model ProductVariant {
   imagePath     String?      // Ancienne photo sur disque : gardée pour compatibilité (plus écrite)
   imageData     Bytes?       // Photo JPEG compressée (max 800px, qualité 80) stockée dans la base
 
+  createdBy     String?      // Qui a ajouté l'article (utilisateur connecté, sinon compte Windows)
+  createdAt     DateTime?    // Quand l'article a été ajouté (null = article créé avant cette version)
+  supplierName  String?      // Ancien fournisseur en texte libre : migré vers Supplier au démarrage, plus écrit
+  supplierId    String?      // Fournisseur choisi dans la liste gérée (table Supplier)
+  supplier      Supplier?    @relation(fields: [supplierId], references: [id])
+
   stockItems    StockItem[]
+  arrivages     Arrivage[]
 }
 
 // ==========================================
@@ -61,6 +68,10 @@ model StockItem {
   barcode      String         @unique // ex: TAK-MLI-STD-ROU-001
   variantId    String
   variant      ProductVariant @relation(fields: [variantId], references: [id])
+
+  // Livraison dont vient cette pièce (null = ajout manuel par la quantité, ou ancien stock)
+  arrivageId   String?
+  arrivage     Arrivage?      @relation(fields: [arrivageId], references: [id])
   
   stockType    String         // "SALE" ou "RENT"
   status       String         @default("AVAILABLE") // "AVAILABLE", "RESERVED", "RENTED", "SOLD"
@@ -97,6 +108,11 @@ model Sale {
   
   paymentMethod  String    // "CASH" (Espèces), "TPE" (Carte), "ON_DELIVERY" (À la livraison)
   status         String    @default("COMPLETED") // "COMPLETED", "PENDING_DELIVERY", "CANCELLED"
+
+  // Retour / annulation au comptoir : qui a annulé, quand, et combien a été rendu au client
+  cancelledAt    DateTime?
+  cancelledBy    String?
+  refundAmount   Float     @default(0)
   
   userId         String
   user           User      @relation(fields: [userId], references: [id])
@@ -189,9 +205,63 @@ model Category {
   name String @unique
 }
 
+// ==========================================
+// FOURNISSEURS (liste gérée, comme les catégories)
+// ==========================================
+model Supplier {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  phone     String?
+  note      String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  variants  ProductVariant[]
+  arrivages Arrivage[]
+}
+
+// ==========================================
+// ARRIVAGES (livraisons successives du même article)
+// ==========================================
+// Un arrivage = une livraison : la quantité reçue, la date, et le prix d'achat
+// de CE lot. Le prix d'achat de la variante reste le prix courant (dernier
+// arrivage) ; l'historique complet vit ici, rien n'est écrasé.
+// La table est créée au démarrage par ensureArrivageTable() : aucun SQL à la
+// main et aucun `prisma generate` obligatoire pour que la mise à jour marche.
+model Arrivage {
+  id            String         @id @default(uuid())
+  variantId     String
+  variant       ProductVariant @relation(fields: [variantId], references: [id])
+  date          DateTime       @default(now())
+  quantity      Int            @default(0)
+  purchasePrice Float?
+  supplierId    String?
+  supplier      Supplier?      @relation(fields: [supplierId], references: [id])
+  note          String?
+  createdBy     String?
+  createdAt     DateTime       @default(now())
+
+  stockItems    StockItem[]
+
+  @@index([variantId, date])
+}
+
 model Fabric {
   id   String @id @default(uuid())
   name String @unique
+}
+
+// ==========================================
+// TAILLES (liste gérée, comme les fournisseurs)
+// ==========================================
+// La variante garde son texte `size` : la table Size est la liste de choix.
+// La table est aussi créée au démarrage par ensureSizeTable() (aucun SQL à la main).
+model Size {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
 }
 // ==========================================
 // PARAMÈTRES DE L'ENTREPRISE (TICKET CAISSE)
@@ -205,6 +275,13 @@ model CompanySettings {
   ice     String?
   message String?
   rentalConditions String? 
+
+  // Afficheur client (afficheur de pôle série branché sur un port COM)
+  displayEnabled     Boolean @default(false)
+  displayPort        String?
+  displayBaud        Int     @default(9600)
+  displayProtocol    String  @default("CD5220") // "CD5220" ou "TEXT"
+  displayDecimal     String  @default(".")      // "." ou ","
   
   updatedAt        DateTime @updatedAt
 }

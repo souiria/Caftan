@@ -21,11 +21,20 @@ try {
     getProducts: () => ipcRenderer.invoke('get-products'),
     createProduct: (data: any) => ipcRenderer.invoke('create-product', data),
     createVariant: (data: any) => ipcRenderer.invoke('create-variant', data),
+    // Arrivage ajouté depuis la fiche produit (admin) : quantité + prix d'achat + fournisseur + date
+    createArrivage: (data: any) => ipcRenderer.invoke('create-arrivage', data),
     updateVariant: (data: any) => ipcRenderer.invoke('update-variant', data),
     transferStock: (data: any) => ipcRenderer.invoke('transfer-stock', data),
     saveImageLocally: (filePath: string) => ipcRenderer.invoke('save-image-locally', filePath),
     printLabel: () => ipcRenderer.invoke('print-label'),
     getItemByBarcode: (barcode: string) => ipcRenderer.invoke('get-item-by-barcode', barcode),
+    // Traçabilité (admin) : l'histoire complète d'un article par son code
+    getTraceability: (code: string) => ipcRenderer.invoke('get-traceability', code),
+    // Traçabilité : activité récente (affichée à l'ouverture) et recherche par nom de produit
+    getTraceabilityFeed: () => ipcRenderer.invoke('get-traceability-feed'),
+    searchArticles: (query: string) => ipcRenderer.invoke('search-articles', query),
+    // Rend le clavier à la fenêtre (après un changement d'utilisateur par exemple)
+    focusWindow: () => ipcRenderer.invoke('focus-window'),
     
     // ==========================================
     // LOCATIONS
@@ -46,6 +55,9 @@ try {
     // VENTES & HISTORIQUE
     getSales: () => ipcRenderer.invoke('get-sales'),
     updateSaleStatus: (data: any) => ipcRenderer.invoke('update-sale-status', data),
+    // RETOUR / ANNULATION DE VENTE
+    getSaleForReturn: (code: string) => ipcRenderer.invoke('get-sale-for-return', code),
+    cancelSaleWithRefund: (data: any) => ipcRenderer.invoke('cancel-sale-with-refund', data),
     // RAPPORTS
     getReportsData: (data: any) => ipcRenderer.invoke('get-reports-data', data),
     getMissingPurchasePrices: () => ipcRenderer.invoke('get-missing-purchase-prices'),
@@ -58,6 +70,18 @@ try {
     getFabrics: () => ipcRenderer.invoke('get-fabrics'),
     addFabric: (name: string) => ipcRenderer.invoke('add-fabric', name),
     deleteFabric: (id: string) => ipcRenderer.invoke('delete-fabric', id),
+    // FOURNISSEURS (liste gérée)
+    getSuppliers: () => ipcRenderer.invoke('get-suppliers'),
+    createSupplier: (data: any) => ipcRenderer.invoke('create-supplier', data),
+    updateSupplier: (data: any) => ipcRenderer.invoke('update-supplier', data),
+    setSupplierActive: (data: any) => ipcRenderer.invoke('set-supplier-active', data),
+    deleteSupplier: (id: string) => ipcRenderer.invoke('delete-supplier', id),
+    // TAILLES (liste gérée)
+    getSizes: () => ipcRenderer.invoke('get-sizes'),
+    createSize: (data: any) => ipcRenderer.invoke('create-size', data),
+    updateSize: (data: any) => ipcRenderer.invoke('update-size', data),
+    setSizeActive: (data: any) => ipcRenderer.invoke('set-size-active', data),
+    deleteSize: (id: string) => ipcRenderer.invoke('delete-size', id),
     // GESTION DES CLIENTS
     addCustomer: (data: any) => ipcRenderer.invoke('add-customer', data),
     updateCustomer: (data: any) => ipcRenderer.invoke('update-customer', data),
@@ -65,6 +89,13 @@ try {
 
     getCompany: () => ipcRenderer.invoke('get-company'),
     updateCompany: (data: any) => ipcRenderer.invoke('update-company', data),
+
+    // AFFICHEUR CLIENT (afficheur de pôle)
+    displayShowTotal: (amount: number) => ipcRenderer.invoke('display-show-total', amount),
+    displayClear: () => ipcRenderer.invoke('display-clear'),
+    displayTest: () => ipcRenderer.invoke('display-test'),
+    displayListPorts: () => ipcRenderer.invoke('display-list-ports'),
+    displayStatus: () => ipcRenderer.invoke('display-status'),
 
     // SAUVEGARDES DE LA BASE
     backupNow: () => ipcRenderer.invoke('backup-now'),

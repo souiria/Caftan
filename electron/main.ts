@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import fs from 'node:fs'
 import crypto from 'node:crypto' 
+import os from 'node:os'
+import { CustomerDisplay, listSerialPorts } from './customerDisplay'
 
 const require = createRequire(import.meta.url)
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -25,6 +27,20 @@ if (!isDev) {
 const prisma = new PrismaClient({
   datasources: { db: { url: `file:${dbPath}` } }
 })
+
+// Afficheur client : un seul gestionnaire pour toute l'application
+const customerDisplay = new CustomerDisplay()
+
+// Applique les réglages enregistrés (au démarrage et après chaque sauvegarde)
+async function applyDisplaySettings(row: any) {
+  await customerDisplay.configure({
+    enabled: Boolean(row?.displayEnabled),
+    port: row?.displayPort || '',
+    baudRate: Number(row?.displayBaud) || 9600,
+    protocol: row?.displayProtocol === 'TEXT' ? 'TEXT' : 'CD5220',
+    decimalSeparator: row?.displayDecimal === ',' ? ',' : '.'
+  })
+}
 
 // =========================================================
 // PHOTOS DES VARIANTES : stockées DANS la base (ProductVariant.imageData)
@@ -221,8 +237,407 @@ function scheduleDailyBackup() {
   setInterval(() => { createBackup(false) }, 60 * 60 * 1000)
 }
 
+async function ensureVariantTrackingColumns() {
+  try {
+    const columns: any[] = await prisma.$queryRawUnsafe(`PRAGMA table_info("ProductVariant");`)
+    const names = Array.isArray(columns) ? columns.map((c: any) => c.name) : []
+    if (!names.includes('createdBy')) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "ProductVariant" ADD COLUMN "createdBy" TEXT;`)
+      console.log('[db] colonne ProductVariant.createdBy ajoutée')
+    }
+    if (!names.includes('createdAt')) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "ProductVariant" ADD COLUMN "createdAt" DATETIME;`)
+      console.log('[db] colonne ProductVariant.createdAt ajoutée')
+    }
+    if (!names.includes('supplierName')) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "ProductVariant" ADD COLUMN "supplierName" TEXT;`)
+      console.log('[db] colonne ProductVariant.supplierName ajoutée')
+    }
+  } catch (err) {
+    console.error('[db] vérification des colonnes createdBy / createdAt impossible', err)
+  }
+}
+
+// Qui a ajouté l'article : l'utilisateur connecté, sinon le compte Windows de la machine
+function currentUserName(username?: string | null) {
+  const clean = (username || '').trim()
+  if (clean) return clean
+  try {
+    return os.userInfo().username || 'Inconnu'
+  } catch (err) {
+    return 'Inconnu'
+  }
+}
+
+// Colonnes de l'afficheur client : ajoutées aux bases existantes, sans SQL à la main
+async function ensureDisplayColumns() {
+  try {
+    const columns: any[] = await prisma.$queryRawUnsafe(`PRAGMA table_info("CompanySettings");`)
+    const names = Array.isArray(columns) ? columns.map((c: any) => c.name) : []
+    const additions: Array<[string, string]> = [
+      ['displayEnabled', `ALTER TABLE "CompanySettings" ADD COLUMN "displayEnabled" BOOLEAN NOT NULL DEFAULT 0;`],
+      ['displayPort', `ALTER TABLE "CompanySettings" ADD COLUMN "displayPort" TEXT;`],
+      ['displayBaud', `ALTER TABLE "CompanySettings" ADD COLUMN "displayBaud" INTEGER NOT NULL DEFAULT 9600;`],
+      ['displayProtocol', `ALTER TABLE "CompanySettings" ADD COLUMN "displayProtocol" TEXT NOT NULL DEFAULT 'CD5220';`],
+      ['displayDecimal', `ALTER TABLE "CompanySettings" ADD COLUMN "displayDecimal" TEXT NOT NULL DEFAULT '.';`]
+    ]
+    for (const [name, sql] of additions) {
+      if (names.includes(name)) continue
+      await prisma.$executeRawUnsafe(sql)
+      console.log(`[db] colonne CompanySettings.${name} ajoutée`)
+    }
+  } catch (err) {
+    console.error('[db] vérification des colonnes de l\'afficheur impossible', err)
+  }
+}
+
+// Colonnes du retour / annulation de vente : ajoutées aux bases existantes, sans SQL à la main
+async function ensureSaleCancellationColumns() {
+  try {
+    const columns: any[] = await prisma.$queryRawUnsafe(`PRAGMA table_info("Sale");`)
+    const names = Array.isArray(columns) ? columns.map((c: any) => c.name) : []
+    const additions: Array<[string, string]> = [
+      ['cancelledAt', `ALTER TABLE "Sale" ADD COLUMN "cancelledAt" DATETIME;`],
+      ['cancelledBy', `ALTER TABLE "Sale" ADD COLUMN "cancelledBy" TEXT;`],
+      ['refundAmount', `ALTER TABLE "Sale" ADD COLUMN "refundAmount" REAL NOT NULL DEFAULT 0;`]
+    ]
+    for (const [name, sql] of additions) {
+      if (names.includes(name)) continue
+      await prisma.$executeRawUnsafe(sql)
+      console.log(`[db] colonne Sale.${name} ajoutée`)
+    }
+  } catch (err) {
+    console.error('[db] vérification des colonnes de retour/annulation impossible', err)
+  }
+}
+
+// Fournisseurs : table créée au démarrage si elle manque, plus la colonne de lien
+// sur ProductVariant. Aucun SQL à la main, comme les autres colonnes ajoutées.
+async function ensureSupplierTable() {
+  try {
+    await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "Supplier" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "name" TEXT NOT NULL,
+      "phone" TEXT,
+      "note" TEXT,
+      "isActive" BOOLEAN NOT NULL DEFAULT 1,
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );`)
+    await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "Supplier_name_key" ON "Supplier"("name");`)
+    const columns: any[] = await prisma.$queryRawUnsafe(`PRAGMA table_info("ProductVariant");`)
+    const names = Array.isArray(columns) ? columns.map((c: any) => c.name) : []
+    if (!names.includes('supplierId')) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "ProductVariant" ADD COLUMN "supplierId" TEXT;`)
+      console.log('[db] colonne ProductVariant.supplierId ajoutée')
+    }
+  } catch (err) {
+    console.error('[db] vérification de la table Supplier impossible', err)
+  }
+}
+
+// Reprend les anciens fournisseurs tapés à la main : un fournisseur par nom distinct,
+// et les variantes sont reliées. Idempotent : une variante déjà reliée n'est plus touchée.
+async function migrateSupplierNames() {
+  try {
+    const rows: any[] = await prisma.$queryRawUnsafe(
+      `SELECT DISTINCT TRIM("supplierName") AS name FROM "ProductVariant"
+       WHERE "supplierId" IS NULL AND "supplierName" IS NOT NULL AND TRIM("supplierName") <> ''`
+    )
+    let created = 0
+    let linked = 0
+    for (const row of Array.isArray(rows) ? rows : []) {
+      const name = String(row.name || '').trim()
+      if (!name) continue
+      let supplier = await prisma.supplier.findFirst({ where: { name } })
+      if (!supplier) {
+        supplier = await prisma.supplier.create({ data: { name } })
+        created++
+      }
+      linked += await prisma.$executeRawUnsafe(
+        `UPDATE "ProductVariant" SET "supplierId" = ? WHERE "supplierId" IS NULL AND TRIM("supplierName") = ?`,
+        supplier.id, name
+      )
+    }
+    if (created > 0 || linked > 0) console.log(`[db] fournisseurs migrés : ${created} créé(s), ${linked} variante(s) reliée(s)`)
+  } catch (err) {
+    console.error('[db] migration des fournisseurs impossible', err)
+  }
+}
+
+// Tailles : même méthode que les fournisseurs — table créée au démarrage si elle manque.
+// Aucun SQL à la main, et aucun `prisma generate` à relancer : les handlers passent
+// par du SQL direct sur cette table.
+async function ensureSizeTable() {
+  try {
+    await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "Size" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "name" TEXT NOT NULL,
+      "sortOrder" INTEGER NOT NULL DEFAULT 0,
+      "isActive" BOOLEAN NOT NULL DEFAULT 1,
+      "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );`)
+    await prisma.$executeRawUnsafe(`CREATE UNIQUE INDEX IF NOT EXISTS "Size_name_key" ON "Size"("name");`)
+  } catch (err) {
+    console.error('[db] vérification de la table Size impossible', err)
+  }
+}
+
+// Ordre d'affichage habituel : sert de valeur par défaut au tri (modifiable dans Listes & paramètres)
+const SIZE_ORDER = ['STANDARD', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', 'XXXL']
+const defaultSizeOrder = (name: string) => {
+  const index = SIZE_ORDER.indexOf(name.trim().toUpperCase())
+  return index >= 0 ? index + 1 : 100
+}
+
+// Reprend les tailles déjà tapées sur les variantes : une ligne par nom distinct
+// (espaces en trop retirés), et la valeur stockée est nettoyée une seule fois.
+// Idempotent : une base déjà migrée n'est plus touchée.
+async function migrateSizes() {
+  try {
+    const rows: any[] = await prisma.$queryRawUnsafe(
+      `SELECT DISTINCT TRIM("size") AS name FROM "ProductVariant" WHERE "size" IS NOT NULL AND TRIM("size") <> ''`
+    )
+    let created = 0
+    let cleaned = 0
+    for (const row of Array.isArray(rows) ? rows : []) {
+      const typed = String(row.name || '').trim()
+      if (!typed) continue
+      // « Standard » et « standard » sont la même taille : on garde le nom déjà enregistré
+      const found: any[] = await prisma.$queryRawUnsafe(
+        `SELECT "id", "name" FROM "Size" WHERE UPPER(TRIM("name")) = UPPER(?)`, typed
+      )
+      let name = typed
+      if (Array.isArray(found) && found.length > 0) {
+        name = String(found[0].name || typed)
+      } else {
+        await prisma.$executeRawUnsafe(
+          `INSERT INTO "Size" ("id", "name", "sortOrder", "isActive", "createdAt") VALUES (?, ?, ?, 1, CURRENT_TIMESTAMP)`,
+          crypto.randomUUID(), typed, defaultSizeOrder(typed)
+        )
+        created++
+      }
+      // La valeur stockée prend le nom de la liste (espaces en trop retirés)
+      cleaned += await prisma.$executeRawUnsafe(
+        `UPDATE "ProductVariant" SET "size" = ? WHERE UPPER(TRIM("size")) = UPPER(?) AND "size" <> ?`,
+        name, typed, name
+      )
+    }
+    // Base neuve : les tailles de l'ancien choix fixe, pour que la liste ne soit jamais vide
+    const total: any[] = await prisma.$queryRawUnsafe(`SELECT COUNT(*) AS total FROM "Size"`)
+    if (Number(total?.[0]?.total ?? 0) === 0) {
+      for (const name of ['Standard', 'S', 'M', 'L', 'XL']) {
+        await prisma.$executeRawUnsafe(
+          `INSERT INTO "Size" ("id", "name", "sortOrder", "isActive", "createdAt") VALUES (?, ?, ?, 1, CURRENT_TIMESTAMP)`,
+          crypto.randomUUID(), name, defaultSizeOrder(name)
+        )
+        created++
+      }
+    }
+    if (created > 0 || cleaned > 0) console.log(`[db] tailles migrées : ${created} créée(s), ${cleaned} valeur(s) nettoyée(s)`)
+  } catch (err) {
+    console.error('[db] migration des tailles impossible', err)
+  }
+}
+
+// =========================================================
+// ARRIVAGES : remettre en stock un article qui existe déjà
+// Une livraison de plus sur la même variante (même couleur, même taille) n'est
+// plus une erreur de code-barres : la quantité s'ajoute au stock, la date est
+// celle du jour, et le prix d'achat de chaque livraison reste dans cette table.
+// Table et colonne créées au démarrage, comme Size / Supplier : aucun
+// `prisma generate` à relancer et aucun SQL à écrire à la main.
+// =========================================================
+
+// Une date lue en SQL direct peut arriver en texte, en nombre ou en Date :
+// on la garde toujours en ISO pour que l'affichage et le tri restent justes.
+function toIsoDate(value: any): string {
+  if (value instanceof Date && !isNaN(value.getTime())) return value.toISOString()
+  if (typeof value === 'number' && Number.isFinite(value)) return new Date(value).toISOString()
+  if (typeof value === 'string') {
+    const text = value.trim()
+    if (!text) return new Date().toISOString()
+    if (/^\d{12,}$/.test(text)) return new Date(Number(text)).toISOString()
+    const parsed = new Date(text)
+    if (!isNaN(parsed.getTime())) return parsed.toISOString()
+  }
+  return new Date().toISOString()
+}
+
+async function ensureArrivageTable() {
+  try {
+    const tables: any[] = await prisma.$queryRawUnsafe(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'Arrivage'`)
+    const isNewTable = !Array.isArray(tables) || tables.length === 0
+    await prisma.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "Arrivage" (
+      "id" TEXT NOT NULL PRIMARY KEY,
+      "variantId" TEXT NOT NULL,
+      "date" DATETIME NOT NULL,
+      "quantity" INTEGER NOT NULL DEFAULT 0,
+      "purchasePrice" REAL,
+      "supplierId" TEXT,
+      "note" TEXT,
+      "createdBy" TEXT,
+      "createdAt" DATETIME NOT NULL
+    );`)
+    await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "Arrivage_variantId_date_idx" ON "Arrivage"("variantId", "date");`)
+    const itemColumns: any[] = await prisma.$queryRawUnsafe(`PRAGMA table_info("StockItem");`)
+    const names = Array.isArray(itemColumns) ? itemColumns.map((c: any) => c.name) : []
+    if (!names.includes('arrivageId')) {
+      await prisma.$executeRawUnsafe(`ALTER TABLE "StockItem" ADD COLUMN "arrivageId" TEXT;`)
+      console.log('[db] colonne StockItem.arrivageId ajoutée')
+    }
+    // Première installation : le stock déjà présent devient un arrivage « stock initial ».
+    // Rien n'est supprimé ni modifié : les articles et leurs codes-barres restent tels quels.
+    if (isNewTable) await backfillArrivages()
+  } catch (err) {
+    console.error('[db] vérification de la table Arrivage impossible', err)
+  }
+}
+
+async function backfillArrivages() {
+  try {
+    const variants: any[] = await prisma.$queryRawUnsafe(
+      `SELECT v."id" AS "id", v."purchasePrice" AS "purchasePrice", v."supplierId" AS "supplierId",
+              v."createdBy" AS "createdBy", v."createdAt" AS "createdAt",
+              (SELECT COUNT(*) FROM "StockItem" i WHERE i."variantId" = v."id") AS "total",
+              (SELECT MIN(i."addedDate") FROM "StockItem" i WHERE i."variantId" = v."id") AS "firstDate"
+       FROM "ProductVariant" v`
+    )
+    let created = 0
+    for (const row of Array.isArray(variants) ? variants : []) {
+      const total = Number(row.total ?? 0)
+      if (total <= 0) continue
+      const id = crypto.randomUUID()
+      const date = toIsoDate(row.firstDate || row.createdAt)
+      const price = Number.isFinite(Number(row.purchasePrice)) && row.purchasePrice !== null ? Number(row.purchasePrice) : null
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO "Arrivage" ("id", "variantId", "date", "quantity", "purchasePrice", "supplierId", "note", "createdBy", "createdAt")
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        id, String(row.id), date, total, price,
+        row.supplierId ? String(row.supplierId) : null,
+        'Stock initial (avant les arrivages)',
+        row.createdBy ? String(row.createdBy) : null,
+        new Date().toISOString()
+      )
+      await prisma.$executeRawUnsafe(`UPDATE "StockItem" SET "arrivageId" = ? WHERE "variantId" = ? AND "arrivageId" IS NULL`, id, String(row.id))
+      created++
+    }
+    if (created > 0) console.log(`[db] arrivages : ${created} stock(s) initial(aux) enregistré(s)`)
+  } catch (err) {
+    console.error('[db] reprise du stock existant en arrivages impossible', err)
+  }
+}
+
+// Tous les arrivages, groupés par variante (du plus récent au plus ancien)
+async function loadArrivagesByVariant(): Promise<Record<string, any[]>> {
+  const grouped: Record<string, any[]> = {}
+  try {
+    const rows: any[] = await prisma.$queryRawUnsafe(
+      `SELECT a."id", a."variantId", a."date", a."quantity", a."purchasePrice", a."supplierId", a."note", a."createdBy",
+              s."name" AS "supplierName"
+       FROM "Arrivage" a LEFT JOIN "Supplier" s ON s."id" = a."supplierId"
+       ORDER BY a."date" DESC, a."createdAt" DESC`
+    )
+    for (const row of Array.isArray(rows) ? rows : []) {
+      const key = String(row.variantId)
+      if (!grouped[key]) grouped[key] = []
+      grouped[key].push({
+        id: String(row.id),
+        variantId: key,
+        date: toIsoDate(row.date),
+        quantity: Number(row.quantity ?? 0),
+        purchasePrice: row.purchasePrice === null || row.purchasePrice === undefined ? null : Number(row.purchasePrice),
+        supplierId: row.supplierId ? String(row.supplierId) : null,
+        supplierName: row.supplierName ? String(row.supplierName) : null,
+        note: row.note ? String(row.note) : null,
+        createdBy: row.createdBy ? String(row.createdBy) : null
+      })
+    }
+  } catch (err) {
+    console.error('[db] lecture des arrivages impossible', err)
+  }
+  return grouped
+}
+
+// Écrit une ligne d'arrivage et renvoie son identifiant
+async function insertArrivage(tx: any, data: { variantId: string, quantity: number, purchasePrice: number | null, supplierId: string | null, createdBy: string, note?: string | null, date?: Date }) {
+  const id = crypto.randomUUID()
+  const now = new Date().toISOString()
+  const date = data.date instanceof Date && !isNaN(data.date.getTime()) ? data.date.toISOString() : now
+  await tx.$executeRawUnsafe(
+    `INSERT INTO "Arrivage" ("id", "variantId", "date", "quantity", "purchasePrice", "supplierId", "note", "createdBy", "createdAt")
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    id, data.variantId, date, data.quantity, data.purchasePrice, data.supplierId, data.note ?? null, data.createdBy, now
+  )
+  return id
+}
+
+// Code-barres de base reconstruit (même règle qu'à la création : PRO-TIS-COU-TAI)
+function barcodeBaseFor(product: any, variant: any) {
+  const code = (value: any, fallback: string) => {
+    const clean = String(value || '').trim().replace(/\s+/g, '')
+    return clean ? clean.substring(0, 3).toUpperCase() : fallback
+  }
+  return `${code(product?.name, 'ART')}-${code(product?.type, 'GEN')}-${code(variant?.color, 'XXX')}-${code(variant?.size, 'STD')}`
+}
+
+const padBarcodeSuffix = (value: number) => String(value).padStart(3, '0')
+
+// Codes-barres libres pour cette livraison : on continue la numérotation existante
+// (BASE-001, BASE-002…) et on saute tout code déjà pris, même par une autre variante.
+// C'est ce qui remplace le createMany qui plantait sur « Unique constraint failed (barcode) ».
+async function allocateBarcodes(tx: any, baseBarcode: string, quantity: number): Promise<string[]> {
+  const base = String(baseBarcode || '').trim().toUpperCase()
+  if (!base) throw new Error("Impossible de construire le code-barres de l'article.")
+  let nextSuffix = 1
+  const existing: any[] = await tx.stockItem.findMany({ where: { barcode: { startsWith: `${base}-` } }, select: { barcode: true } })
+  for (const item of Array.isArray(existing) ? existing : []) {
+    const suffix = parseInt(String(item.barcode).split('-').pop() || '', 10)
+    if (Number.isFinite(suffix) && suffix >= nextSuffix) nextSuffix = suffix + 1
+  }
+  const barcodes: string[] = []
+  for (let i = 0; i < quantity; i++) {
+    let barcode = `${base}-${padBarcodeSuffix(nextSuffix)}`
+    while (await tx.stockItem.findUnique({ where: { barcode } })) {
+      nextSuffix++
+      barcode = `${base}-${padBarcodeSuffix(nextSuffix)}`
+    }
+    barcodes.push(barcode)
+    nextSuffix++
+  }
+  return barcodes
+}
+
+// Une seule écriture par couleur : espaces en trop retirés et majuscules.
+// « bleu », « Bleu » et « BLEU » désignent donc la même couleur à la saisie.
+// Les couleurs déjà en base ne sont pas réécrites : on les retrouve par comparaison
+// insensible à la casse (voir create-variant).
+function normaliseColor(value: any) {
+  return String(value || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toUpperCase()
+}
+
+// Crée les articles de la livraison et les rattache à l'arrivage (2 requêtes, même pour 200 pièces)
+async function createArrivageStockItems(tx: any, data: { variantId: string, baseBarcode: string, quantity: number, stockType: string, arrivageId: string }) {
+  const barcodes = await allocateBarcodes(tx, data.baseBarcode, data.quantity)
+  if (barcodes.length === 0) return barcodes
+  await tx.stockItem.createMany({ data: barcodes.map((barcode: string) => ({ barcode, variantId: data.variantId, stockType: data.stockType, status: 'AVAILABLE' })) })
+  const placeholders = barcodes.map(() => '?').join(', ')
+  await tx.$executeRawUnsafe(`UPDATE "StockItem" SET "arrivageId" = ? WHERE "barcode" IN (${placeholders})`, data.arrivageId, ...barcodes)
+  return barcodes
+}
+
 async function upgradeDatabase() {
   await ensureImageColumn()
+  await ensureVariantTrackingColumns()
+  await ensureSupplierTable()
+  await migrateSupplierNames()
+  await ensureSizeTable()
+  await migrateSizes()
+  await ensureArrivageTable()
+  await ensureSaleCancellationColumns()
+  await ensureDisplayColumns()
   if (!isDev) {
     try { await prisma.$executeRawUnsafe(`ALTER TABLE "Reservation" ADD COLUMN "cautionAmount" REAL NOT NULL DEFAULT 0;`) } catch (e) {}
     try { await prisma.$executeRawUnsafe(`ALTER TABLE "Reservation" ADD COLUMN "cautionType" TEXT DEFAULT 'ESPECES';`) } catch (e) {}
@@ -267,7 +682,7 @@ function createWindow() {
 }
 
 function setupDatabaseIPC() {
-  const handlers = ['login', 'get-users', 'create-user', 'update-user', 'get-products', 'create-product', 'create-variant', 'update-variant', 'save-image-locally', 'get-item-by-barcode', 'transfer-stock', 'get-active-rentals', 'create-rental', 'return-rental', 'get-available-rent-stock', 'get-dashboard-stats', 'create-sale', 'get-sales', 'update-sale-status', 'get-reports-data', 'get-missing-purchase-prices', 'get-categories', 'add-category', 'delete-category', 'get-fabrics', 'add-fabric', 'delete-fabric', 'get-customers', 'add-customer', 'update-customer', 'delete-customer', 'get-company', 'update-company', 'backup-now', 'list-backups', 'open-backups-folder', 'restore-backup', 'choose-backup-file', 'get-customer-details']
+  const handlers = ['login', 'get-users', 'create-user', 'update-user', 'get-products', 'create-product', 'create-variant', 'create-arrivage', 'update-variant', 'save-image-locally', 'get-item-by-barcode', 'get-traceability', 'get-traceability-feed', 'search-articles', 'focus-window', 'transfer-stock', 'get-active-rentals', 'create-rental', 'return-rental', 'get-available-rent-stock', 'get-dashboard-stats', 'create-sale', 'get-sales', 'update-sale-status', 'get-sale-for-return', 'cancel-sale-with-refund', 'get-reports-data', 'get-missing-purchase-prices', 'get-categories', 'add-category', 'delete-category', 'get-fabrics', 'add-fabric', 'delete-fabric', 'get-suppliers', 'create-supplier', 'update-supplier', 'set-supplier-active', 'delete-supplier', 'get-sizes', 'create-size', 'update-size', 'set-size-active', 'delete-size', 'get-customers', 'add-customer', 'update-customer', 'delete-customer', 'get-company', 'update-company', 'backup-now', 'list-backups', 'open-backups-folder', 'restore-backup', 'choose-backup-file', 'get-customer-details', 'display-show-total', 'display-clear', 'display-test', 'display-list-ports', 'display-status']
   handlers.forEach(h => ipcMain.removeHandler(h))
 
   // La photo choisie est compressée en JPEG (max 800px, qualité 80) et renvoyée en data URL.
@@ -292,29 +707,64 @@ function setupDatabaseIPC() {
 ipcMain.handle('print-label', async () => {
   const wc = win?.webContents
   if (!wc) return { ok: false, error: 'Fenetre introuvable' }
-  return await new Promise<{ ok: boolean, error?: string }>((resolve) => {
-    wc.print(
-      {
-        silent: true,
-        printBackground: true,
-        margins: { marginType: 'none' },
-        pageSize: { width: 50000, height: 25000 },
-        dpi: { horizontal: 203, vertical: 203 }
-      },
-      (success: boolean, failureReason: string) => {
-        resolve({ ok: success, error: success ? undefined : failureReason })
-      }
-    )
+  const result = await new Promise<{ ok: boolean, error?: string }>((resolve) => {
+    let done = false
+    const finish = (value: { ok: boolean, error?: string }) => {
+      if (done) return
+      done = true
+      resolve(value)
+    }
+    // Garde-fou : si le pilote d'imprimante ne repond jamais, l'application ne doit pas
+    // rester bloquee en attente de l'impression (le renderer attend cette reponse).
+    const watchdog = setTimeout(() => finish({ ok: false, error: "L'imprimante n'a pas repondu (delai depasse)." }), 20000)
+    try {
+      wc.print(
+        {
+          silent: true,
+          printBackground: true,
+          margins: { marginType: 'none' },
+          pageSize: { width: 50000, height: 25000 },
+          dpi: { horizontal: 203, vertical: 203 }
+        },
+        (success: boolean, failureReason: string) => {
+          clearTimeout(watchdog)
+          finish({ ok: success, error: success ? undefined : failureReason })
+        }
+      )
+    } catch (err: any) {
+      clearTimeout(watchdog)
+      finish({ ok: false, error: String(err?.message || err) })
+    }
   })
+  // Windows laisse parfois la fenetre sans focus apres une impression : on rend le
+  // clavier a l'application, sinon plus rien ne peut etre tape jusqu'a un clic sur la barre.
+  try { win?.focus(); wc.focus() } catch (err) {}
+  return result
+})
+
+// Rend le clavier a la fenetre (changement d'utilisateur, retour d'un dialogue...).
+// Sans cela, Windows peut laisser l'application active a l'ecran mais sans focus clavier.
+ipcMain.handle('focus-window', async () => {
+  try {
+    if (win && win.isMinimized()) win.restore()
+    win?.focus()
+    win?.webContents.focus()
+  } catch (err) {}
+  return true
 })
 
 ipcMain.handle('login', async (_, data) => {
     const { username, password } = data
-    if (username === 'Abdoo' && password === 'Abdoo.863') return { id: 'master-admin', username: 'Abdoo', role: 'SUPER_ADMIN', isActive: true }
+    if (username === 'Abdoo' && password === 'Abdoo.863') {
+      try { win?.focus(); win?.webContents.focus() } catch (err) {}
+      return { id: 'master-admin', username: 'Abdoo', role: 'SUPER_ADMIN', isActive: true }
+    }
     const user = await prisma.user.findFirst({ where: { username: username.toLowerCase() } })
     if (!user) throw new Error("Utilisateur introuvable.")
     if (!user.isActive) throw new Error("Compte désactivé.")
     if (user.passwordHash !== hashPassword(password)) throw new Error("Mot de passe incorrect.")
+    // Le clavier revient a l'application des la connexion
+    try { win?.focus(); win?.webContents.focus() } catch (err) {}
     return { id: user.id, username: user.username, role: user.role, isActive: user.isActive }
   }) 
 
@@ -328,8 +778,16 @@ ipcMain.handle('login', async (_, data) => {
   })
 
   ipcMain.handle('get-products', async () => {
-    const products = await prisma.product.findMany({ include: { variants: { include: { stockItems: true } } }, orderBy: { name: 'asc' } })
-    return products.map((product: any) => ({ ...product, variants: (product.variants || []).map(variantForRenderer) }))
+    const products = await prisma.product.findMany({ include: { variants: { include: { stockItems: true, supplier: true } } }, orderBy: { name: 'asc' } })
+    // Les arrivages sont lus en SQL direct (table créée au démarrage) et ajoutés à chaque variante
+    const arrivages = await loadArrivagesByVariant()
+    return products.map((product: any) => ({
+      ...product,
+      variants: (product.variants || []).map((variant: any) => ({
+        ...variantForRenderer(variant),
+        arrivages: arrivages[variant.id] || []
+      }))
+    }))
   })
   ipcMain.handle('create-product', async (_, data) => {
     let product = await prisma.product.findFirst({ where: { name: data.name, type: data.type } })
@@ -337,17 +795,101 @@ ipcMain.handle('login', async (_, data) => {
     return product
   })
 
+  // Enregistrer un article qui existe déjà (même produit + même couleur + même taille)
+  // n'est plus une erreur de code-barres : c'est un ARRIVAGE. La quantité s'ajoute au
+  // stock existant, la date d'arrivage est celle du jour, et le prix d'achat de chaque
+  // livraison reste dans la table Arrivage : l'historique ne se perd jamais.
   ipcMain.handle('create-variant', async (_, data) => {
     const imageBuffer = data.imageDataUrl ? dataUrlToImageBuffer(data.imageDataUrl) : null
+    const quantity = Math.max(0, Math.trunc(Number(data.quantity) || 0))
+    // Couleur normalisée à la saisie : plus de « Bleu » / « BLEU » créés en double
+    const color = normaliseColor(data.color)
+    const size = String(data.size || '').trim()
+    const stockType = data.stockType === 'RENT' ? 'RENT' : 'SALE'
+    const supplierId = data.supplierId ? String(data.supplierId) : null
+    const createdBy = currentUserName(data.createdBy)
+    const priceOrNull = (value: any) => {
+      if (value === null || value === undefined || value === '') return null
+      const parsed = Number(value)
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : null
+    }
+    const purchasePrice = priceOrNull(data.purchasePrice)
+    const salePrice = priceOrNull(data.salePrice)
+    const rentPrice = priceOrNull(data.rentPrice)
+
     return await prisma.$transaction(async (tx: any) => {
-      const variant = await tx.productVariant.create({ data: { productId: data.productId, color: data.color, size: data.size, purchasePrice: data.purchasePrice, salePrice: data.salePrice, rentPrice: data.rentPrice, priceStatus: 'VALID', imagePath: null, imageData: imageBuffer } })
-      const stockItemsData = []
-      for (let i = 1; i <= data.quantity; i++) {
-        stockItemsData.push({ barcode: `${data.barcodePrefix}-${String(i).padStart(3, '0')}`, variantId: variant.id, stockType: data.stockType, status: 'AVAILABLE' })
+      // Même article = même produit, même couleur, même taille (majuscules et espaces ignorés)
+      const sameKey = (value: any) => String(value || '').trim().toLowerCase()
+      const variants = await tx.productVariant.findMany({ where: { productId: data.productId }, include: { stockItems: true } })
+      const existing = (Array.isArray(variants) ? variants : []).find((variant: any) =>
+        sameKey(variant.color) === sameKey(color) && sameKey(variant.size) === sameKey(size)
+      )
+
+      if (existing) {
+        // --- ARRIVAGE sur un article déjà en stock ---
+        const updateData: any = {}
+        if (purchasePrice !== null) updateData.purchasePrice = purchasePrice
+        if (salePrice !== null) updateData.salePrice = salePrice
+        if (rentPrice !== null) updateData.rentPrice = rentPrice
+        if (supplierId) updateData.supplierId = supplierId
+        if (imageBuffer) updateData.imageData = imageBuffer
+        if (size && size !== existing.size) updateData.size = size
+        if (Object.keys(updateData).length > 0) await tx.productVariant.update({ where: { id: existing.id }, data: updateData })
+
+        const arrivageId = await insertArrivage(tx, { variantId: existing.id, quantity, purchasePrice, supplierId, createdBy })
+        const items = Array.isArray(existing.stockItems) ? existing.stockItems : []
+        // Le préfixe vient des codes déjà imprimés : la numérotation continue, sans doublon
+        const baseBarcode = items.length > 0 && String(items[0].barcode).includes('-')
+          ? String(items[0].barcode).substring(0, String(items[0].barcode).lastIndexOf('-'))
+          : String(data.barcodePrefix || '')
+        const barcodes = await createArrivageStockItems(tx, { variantId: existing.id, baseBarcode, quantity, stockType, arrivageId })
+        const updated = await tx.productVariant.findUnique({ where: { id: existing.id } })
+        return { ...variantForRenderer(updated), isArrivage: true, addedQuantity: quantity, arrivageId, barcodes }
       }
-      await tx.stockItem.createMany({ data: stockItemsData })
-      return variantForRenderer(variant)
-    })
+
+      // --- NOUVEL article : sa première livraison ---
+      const variant = await tx.productVariant.create({ data: { productId: data.productId, color, size, purchasePrice, salePrice, rentPrice, priceStatus: 'VALID', imagePath: null, imageData: imageBuffer, createdBy, createdAt: new Date(), supplierId } })
+      const arrivageId = await insertArrivage(tx, { variantId: variant.id, quantity, purchasePrice, supplierId, createdBy })
+      const barcodes = await createArrivageStockItems(tx, { variantId: variant.id, baseBarcode: String(data.barcodePrefix || ''), quantity, stockType, arrivageId })
+      return { ...variantForRenderer(variant), isArrivage: false, addedQuantity: quantity, arrivageId, barcodes }
+    }, { timeout: 30000 })
+  })
+
+  // Ajouter un arrivage depuis la fiche produit (admin), sans repasser par le formulaire
+  // complet : quantité, prix d'achat, fournisseur et date de la livraison.
+  ipcMain.handle('create-arrivage', async (_, data) => {
+    const variantId = String(data?.variantId || '')
+    if (!variantId) throw new Error('Article introuvable.')
+    const quantity = Math.max(1, Math.trunc(Number(data?.quantity) || 0))
+    const priceOrNull = (value: any) => {
+      if (value === null || value === undefined || value === '') return null
+      const parsed = Number(value)
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : null
+    }
+    const purchasePrice = priceOrNull(data?.purchasePrice)
+    const supplierId = data?.supplierId ? String(data.supplierId) : null
+    const createdBy = currentUserName(data?.createdBy)
+    // Date choisie (facultative) : midi local, pour ne jamais décaler le jour
+    const chosen = String(data?.date || '').trim()
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(chosen) ? new Date(`${chosen}T12:00:00`) : new Date()
+
+    return await prisma.$transaction(async (tx: any) => {
+      const variant = await tx.productVariant.findUnique({ where: { id: variantId }, include: { stockItems: true, product: true } })
+      if (!variant) throw new Error('Article introuvable.')
+      const updateData: any = {}
+      if (purchasePrice !== null) updateData.purchasePrice = purchasePrice
+      if (supplierId) updateData.supplierId = supplierId
+      if (Object.keys(updateData).length > 0) await tx.productVariant.update({ where: { id: variantId }, data: updateData })
+
+      const arrivageId = await insertArrivage(tx, { variantId, quantity, purchasePrice, supplierId, createdBy, date })
+      const items = Array.isArray(variant.stockItems) ? variant.stockItems : []
+      const baseBarcode = items.length > 0 && String(items[0].barcode).includes('-')
+        ? String(items[0].barcode).substring(0, String(items[0].barcode).lastIndexOf('-'))
+        : barcodeBaseFor(variant.product, variant)
+      const stockType = items.length > 0 ? String(items[0].stockType) : (!variant.salePrice && variant.rentPrice ? 'RENT' : 'SALE')
+      const barcodes = await createArrivageStockItems(tx, { variantId, baseBarcode, quantity, stockType, arrivageId })
+      return { arrivageId, addedQuantity: quantity, barcodes, purchasePrice }
+    }, { timeout: 30000 })
   })
 
   ipcMain.handle('update-variant', async (_, updateData) => {
@@ -356,21 +898,76 @@ ipcMain.handle('login', async (_, data) => {
     return await prisma.$transaction(async (tx: any) => {
       // imagePath n'est plus jamais réécrit : la photo vit dans imageData (imageBuffer si nouvelle photo)
       const dataToUpdate: any = { purchasePrice, salePrice, rentPrice }
+      // Le fournisseur n'est écrit que si le renderer l'envoie (liste gérée : Supplier)
+      if ('supplierId' in updateData) dataToUpdate.supplierId = updateData.supplierId || null
+      // La taille vient de la liste gérée (Size) : on écrit son nom, comme avant
+      if ('size' in updateData && String(updateData.size || '').trim()) dataToUpdate.size = String(updateData.size).trim()
       if (imageBuffer) dataToUpdate.imageData = imageBuffer
       const variant = await tx.productVariant.update({ where: { id: variantId }, data: dataToUpdate, include: { stockItems: true } })
       const currentItems = variant.stockItems
-      const currentQty = currentItems.length
-      if (newQuantity > currentQty) {
-        const diff = newQuantity - currentQty
-        const baseBarcode = currentItems[0].barcode.substring(0, currentItems[0].barcode.lastIndexOf('-'))
-        const maxSuffix = Math.max(...currentItems.map((i: any) => parseInt(i.barcode.split('-').pop() || '0')))
-        for (let i = 1; i <= diff; i++) await tx.stockItem.create({ data: { barcode: `${baseBarcode}-${String(maxSuffix + i).padStart(3, '0')}`, variantId: variant.id, stockType: currentItems[0].stockType, status: 'AVAILABLE' } })
-      } else if (newQuantity < currentQty) {
-        const diff = currentQty - newQuantity
-        const availableItems = currentItems.filter((i: any) => i.status === 'AVAILABLE')
-        if (availableItems.length < diff) throw new Error(`Impossible de réduire le stock.`)
-        const itemsToDelete = availableItems.slice(-diff)
+      // La quantité d'une variante = ses articles encore en stock (AVAILABLE). Les articles
+      // vendus ou loués restent en base comme historique : ils ne comptent pas dans la quantité
+      // et on ne peut pas les supprimer. C'est pour ça qu'une quantité de 0 doit être acceptée.
+      const availableItems = currentItems.filter((i: any) => i.status === 'AVAILABLE')
+      const currentQty = availableItems.length
+      // Quantité vide ou absente = on ne touche pas au stock ; 0 = stock vidé (c'est une vraie valeur)
+      const rawQuantity = newQuantity === null || newQuantity === undefined || String(newQuantity).trim() === '' ? NaN : Number(newQuantity)
+      const requestedQty = Number.isFinite(rawQuantity) ? Math.max(0, Math.trunc(rawQuantity)) : currentQty
+      if (requestedQty > currentQty) {
+        const diff = requestedQty - currentQty
+        // Variante à 0 stock : currentItems est vide, il n'y a donc plus de code-barres pour
+        // en déduire le préfixe et le type de stock. On reconstruit le préfixe comme à la
+        // création (PRO-TIS-COU-TAI) et on repart du suffixe 001.
+        let baseBarcode: string
+        let stockType: string
+        let nextSuffix: number
+        if (currentItems.length > 0) {
+          baseBarcode = currentItems[0].barcode.substring(0, currentItems[0].barcode.lastIndexOf('-'))
+          stockType = currentItems[0].stockType
+          const suffixes = currentItems.map((i: any) => parseInt(i.barcode.split('-').pop() || '0')).filter((n: number) => Number.isFinite(n))
+          nextSuffix = suffixes.length > 0 ? Math.max(...suffixes) + 1 : 1
+        } else {
+          const product = await tx.product.findUnique({ where: { id: variant.productId } })
+          const code = (value: string | null | undefined, fallback: string) => {
+            const clean = (value || '').trim().replace(/\s+/g, '')
+            return clean ? clean.substring(0, 3).toUpperCase() : fallback
+          }
+          baseBarcode = `${code(product?.name, 'ART')}-${code(product?.type, 'GEN')}-${code(variant.color, 'XXX')}-${code(variant.size, 'STD')}`
+          stockType = !variant.salePrice && variant.rentPrice ? 'RENT' : 'SALE'
+          nextSuffix = 1
+        }
+        for (let i = 0; i < diff; i++) {
+          // Code-barres déjà utilisé par une autre variante du même produit : suffixe suivant
+          while (await tx.stockItem.findUnique({ where: { barcode: `${baseBarcode}-${String(nextSuffix).padStart(3, '0')}` } })) nextSuffix++
+          await tx.stockItem.create({ data: { barcode: `${baseBarcode}-${String(nextSuffix).padStart(3, '0')}`, variantId: variant.id, stockType, status: 'AVAILABLE' } })
+          nextSuffix++
+        }
+      } else if (requestedQty < currentQty) {
+        let remaining = currentQty - requestedQty
+        // Un article déjà passé par une vente annulée, une location rendue ou un transfert
+        // a un historique : le supprimer casserait ce lien. Il sort du stock à la place
+        // (statut OUT) et ne compte plus dans la quantité. Les autres sont supprimés.
+        const ids = availableItems.map((i: any) => i.id)
+        const linkedSales = await tx.saleItem.findMany({ where: { stockItemId: { in: ids } }, select: { stockItemId: true } })
+        const linkedReservations = await tx.reservationItem.findMany({ where: { stockItemId: { in: ids } }, select: { stockItemId: true } })
+        const linkedMovements = await tx.stockMovement.findMany({ where: { stockItemId: { in: ids } }, select: { stockItemId: true } })
+        const linkedIds: string[] = [
+          ...linkedSales.map((r: any) => r.stockItemId),
+          ...linkedReservations.map((r: any) => r.stockItemId),
+          ...linkedMovements.map((r: any) => r.stockItemId)
+        ]
+        const deletableItems = availableItems.filter((i: any) => linkedIds.indexOf(i.id) === -1)
+        const itemsToDelete = deletableItems.slice(-remaining)
         for (const item of itemsToDelete) await tx.stockItem.delete({ where: { id: item.id } })
+        remaining -= itemsToDelete.length
+        if (remaining > 0) {
+          const itemsToClear = availableItems
+            .filter((i: any) => linkedIds.indexOf(i.id) !== -1)
+            .slice(-remaining)
+          for (const item of itemsToClear) await tx.stockItem.update({ where: { id: item.id }, data: { status: 'OUT' } })
+          remaining -= itemsToClear.length
+        }
+        if (remaining > 0) throw new Error(`Impossible de descendre à ${requestedQty} : ${remaining} article(s) n'ont pas pu être retirés du stock.`)
       }
       return variantForRenderer(variant)
     })
@@ -385,11 +982,341 @@ ipcMain.handle('login', async (_, data) => {
     })
   })
 
+  // Un ticket imprimé finit par « -001 » (le numéro de la pièce). Le scan doit d'abord
+  // trouver cette pièce exacte (caisse) ; si elle n'existe pas, on retire le suffixe et
+  // on cherche le premier article disponible sur le code de base. Les deux marchent.
+  const stripPieceSuffix = (code: string) => String(code || '').trim().replace(/-\d{1,6}$/, '')
+
   ipcMain.handle('get-item-by-barcode', async (_, barcodeText) => {
-    let stockItem = await prisma.stockItem.findUnique({ where: { barcode: barcodeText }, include: { variant: { include: { product: true } } } })
-    if (!stockItem) stockItem = await prisma.stockItem.findFirst({ where: { barcode: { startsWith: barcodeText }, status: 'AVAILABLE' }, include: { variant: { include: { product: true } } } })
-    if (!stockItem) return stockItem
-    return { ...stockItem, variant: variantForRenderer(stockItem.variant) }
+    const raw = String(barcodeText || '').trim()
+    if (!raw) return null
+    const codes: string[] = []
+    for (const code of [raw, stripPieceSuffix(raw), raw.toUpperCase(), stripPieceSuffix(raw).toUpperCase()]) {
+      if (code && codes.indexOf(code) === -1) codes.push(code)
+    }
+    for (const code of codes) {
+      let stockItem = await prisma.stockItem.findUnique({ where: { barcode: code }, include: { variant: { include: { product: true } } } })
+      if (!stockItem) stockItem = await prisma.stockItem.findFirst({ where: { barcode: { startsWith: code }, status: 'AVAILABLE' }, include: { variant: { include: { product: true } } } })
+      if (stockItem) return { ...stockItem, variant: variantForRenderer(stockItem.variant) }
+    }
+    return null
+  })
+
+  // --- TRAÇABILITÉ (admin) : toute l'histoire d'un article, avec l'heure et l'utilisateur ---
+  // Même tolérance que le scan : on accepte le code de base ou le ticket avec son suffixe -001.
+  // Une pièce exacte donne son histoire ; un code de base donne l'histoire de tout le lot.
+  ipcMain.handle('get-traceability', async (_, code) => {
+    const raw = String(code || '').trim()
+    const notFound = { found: false, query: raw, matchType: null, baseBarcode: null, product: null, variant: null, items: [], events: [], summary: null }
+    if (!raw) return notFound
+
+    const codes: string[] = []
+    for (const value of [raw, raw.toUpperCase(), stripPieceSuffix(raw), stripPieceSuffix(raw).toUpperCase()]) {
+      if (value && codes.indexOf(value) === -1) codes.push(value)
+    }
+    const withVariant = { variant: { include: { product: true, supplier: true } } }
+
+    let items: any[] = []
+    let matchType = 'LOT'
+    let baseBarcode = stripPieceSuffix(raw)
+    for (const value of codes) {
+      const exact = await prisma.stockItem.findUnique({ where: { barcode: value }, include: withVariant })
+      if (exact) {
+        items = [exact]
+        matchType = 'PIECE'
+        const barcode = String(exact.barcode)
+        baseBarcode = barcode.includes('-') ? barcode.substring(0, barcode.lastIndexOf('-')) : barcode
+        break
+      }
+    }
+    if (items.length === 0) {
+      for (const value of codes) {
+        const lot = await prisma.stockItem.findMany({ where: { barcode: { startsWith: `${value}-` } }, include: withVariant, orderBy: { barcode: 'asc' } })
+        if (lot.length > 0) {
+          items = lot
+          matchType = 'LOT'
+          baseBarcode = value
+          break
+        }
+      }
+    }
+    if (items.length === 0) return notFound
+
+    const variant = items[0].variant
+    const itemIds = items.map((item: any) => item.id)
+    const arrivages = (await loadArrivagesByVariant())[variant.id] || []
+    const saleItems = await prisma.saleItem.findMany({
+      where: { stockItemId: { in: itemIds } },
+      include: { sale: { include: { user: true, customer: true } }, stockItem: true }
+    })
+    const reservationItems = await prisma.reservationItem.findMany({
+      where: { stockItemId: { in: itemIds } },
+      include: { reservation: { include: { user: true, customer: true } }, stockItem: true }
+    })
+
+    const events: any[] = []
+    for (const arrivage of arrivages) {
+      events.push({
+        id: `arrivage-${arrivage.id}`,
+        type: 'ARRIVAGE',
+        date: arrivage.date,
+        user: arrivage.createdBy || null,
+        title: `Arrivage +${arrivage.quantity}`,
+        details: [
+          arrivage.purchasePrice !== null ? `Prix d'achat : ${arrivage.purchasePrice} DH` : "Prix d'achat non renseigné",
+          arrivage.supplierName ? `Fournisseur : ${arrivage.supplierName}` : 'Fournisseur : —'
+        ]
+      })
+    }
+    for (const row of saleItems) {
+      const sale = row.sale
+      if (!sale) continue
+      events.push({
+        id: `vente-${row.id}`,
+        type: 'VENTE',
+        date: toIsoDate(sale.createdAt),
+        user: sale.user?.username || null,
+        title: `Vente ${sale.ticketNumber}`,
+        details: [
+          `Article ${row.stockItem?.barcode || ''}`,
+          `Prix appliqué : ${row.appliedPrice} DH`,
+          sale.customer?.fullName ? `Client : ${sale.customer.fullName}` : 'Client de passage',
+          `Paiement : ${sale.paymentMethod === 'ON_DELIVERY' ? 'À la livraison' : sale.paymentMethod}`
+        ]
+      })
+      if (sale.status === 'CANCELLED' && sale.cancelledAt) {
+        events.push({
+          id: `annulation-${row.id}`,
+          type: 'ANNULATION',
+          date: toIsoDate(sale.cancelledAt),
+          user: sale.cancelledBy || null,
+          title: `Annulation ${sale.ticketNumber}`,
+          details: [
+            Number(sale.refundAmount) > 0 ? `Remboursé au client : ${sale.refundAmount} DH` : 'Aucun remboursement (avance gardée)',
+            `Article remis en stock : ${row.stockItem?.barcode || ''}`
+          ]
+        })
+      }
+    }
+    for (const row of reservationItems) {
+      const reservation = row.reservation
+      if (!reservation) continue
+      events.push({
+        id: `location-${row.id}`,
+        type: 'LOCATION',
+        date: toIsoDate(reservation.startDate),
+        user: reservation.user?.username || null,
+        title: `Location ${reservation.reservationNum}`,
+        details: [
+          `Article ${row.stockItem?.barcode || ''}`,
+          reservation.customer?.fullName ? `Client : ${reservation.customer.fullName}` : 'Client : —',
+          `Prix location : ${row.appliedRentPrice} DH`,
+          `Retour prévu : ${new Date(reservation.endDate).toLocaleDateString('fr-FR')}`
+        ]
+      })
+      if (reservation.actualReturnDate) {
+        events.push({
+          id: `retour-${row.id}`,
+          type: 'RETOUR',
+          date: toIsoDate(reservation.actualReturnDate),
+          user: reservation.user?.username || null,
+          title: `Retour ${reservation.reservationNum}`,
+          details: [`Article ${row.stockItem?.barcode || ''} revenu en stock`]
+        })
+      }
+    }
+    events.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+
+    const count = (status: string) => items.filter((item: any) => item.status === status).length
+    return {
+      found: true,
+      query: raw,
+      matchType,
+      baseBarcode,
+      product: { name: variant.product?.name || '', type: variant.product?.type || '' },
+      variant: {
+        id: variant.id,
+        color: variant.color,
+        size: variant.size,
+        supplierName: (variant.supplier && variant.supplier.name) || variant.supplierName || '',
+        purchasePrice: variant.purchasePrice,
+        salePrice: variant.salePrice,
+        rentPrice: variant.rentPrice,
+        createdBy: variant.createdBy || null,
+        createdAt: variant.createdAt ? toIsoDate(variant.createdAt) : null
+      },
+      items: items.map((item: any) => ({ id: item.id, barcode: item.barcode, status: item.status, stockType: item.stockType, addedDate: toIsoDate(item.addedDate) })),
+      summary: {
+        pieces: items.length,
+        available: count('AVAILABLE'),
+        sold: count('SOLD'),
+        rented: count('RENTED'),
+        reserved: count('RESERVED'),
+        out: count('OUT'),
+        arrivals: arrivages.length,
+        totalReceived: arrivages.reduce((sum: number, arrivage: any) => sum + (Number(arrivage.quantity) || 0), 0),
+        sales: saleItems.length,
+        cancellations: saleItems.filter((row: any) => row.sale?.status === 'CANCELLED').length,
+        rentals: reservationItems.length
+      },
+      events
+    }
+  })
+
+  // --- TRAÇABILITÉ : activité récente, affichée dès l'ouverture de la page ---
+  // Derniers arrivages, ventes, annulations et locations de TOUS les articles,
+  // du plus récent au plus ancien. Chaque ligne porte le code à ouvrir.
+  ipcMain.handle('get-traceability-feed', async () => {
+    const feed: any[] = []
+    const baseFromBarcode = (barcode: any) => {
+      const value = String(barcode || '')
+      return value.includes('-') ? value.substring(0, value.lastIndexOf('-')) : value
+    }
+
+    try {
+      const arrivageRows: any[] = await prisma.$queryRawUnsafe(
+        `SELECT a."id", a."date", a."quantity", a."purchasePrice", a."createdBy",
+                v."id" AS "variantId", v."color", v."size", p."name" AS "productName", p."type" AS "productType",
+                (SELECT i."barcode" FROM "StockItem" i WHERE i."variantId" = v."id" ORDER BY i."barcode" ASC LIMIT 1) AS "firstBarcode"
+         FROM "Arrivage" a
+         JOIN "ProductVariant" v ON v."id" = a."variantId"
+         JOIN "Product" p ON p."id" = v."productId"
+         ORDER BY a."date" DESC
+         LIMIT 20`
+      )
+      for (const row of Array.isArray(arrivageRows) ? arrivageRows : []) {
+        feed.push({
+          id: `arrivage-${row.id}`,
+          type: 'ARRIVAGE',
+          date: toIsoDate(row.date),
+          user: row.createdBy ? String(row.createdBy) : null,
+          title: `Arrivage +${Number(row.quantity) || 0}`,
+          detail: row.purchasePrice !== null && row.purchasePrice !== undefined ? `Prix d'achat : ${Number(row.purchasePrice)} DH` : "Prix d'achat non renseigné",
+          code: baseFromBarcode(row.firstBarcode),
+          product: String(row.productName || ''),
+          productType: String(row.productType || ''),
+          color: String(row.color || ''),
+          size: String(row.size || '')
+        })
+      }
+    } catch (err) {
+      console.error('[traceability] arrivages récents indisponibles', err)
+    }
+
+    try {
+      const saleRows = await prisma.saleItem.findMany({
+        include: { sale: { include: { user: true } }, stockItem: { include: { variant: { include: { product: true } } } } },
+        orderBy: { sale: { createdAt: 'desc' } },
+        take: 25
+      })
+      for (const row of saleRows) {
+        const sale = row.sale
+        const item = row.stockItem
+        if (!sale || !item) continue
+        feed.push({
+          id: `vente-${row.id}`,
+          type: sale.status === 'CANCELLED' ? 'ANNULATION' : 'VENTE',
+          date: sale.status === 'CANCELLED' && sale.cancelledAt ? toIsoDate(sale.cancelledAt) : toIsoDate(sale.createdAt),
+          user: sale.status === 'CANCELLED' ? sale.cancelledBy || null : sale.user?.username || null,
+          title: sale.status === 'CANCELLED' ? `Annulation ${sale.ticketNumber}` : `Vente ${sale.ticketNumber}`,
+          detail:
+            sale.status === 'CANCELLED'
+              ? Number(sale.refundAmount) > 0
+                ? `Remboursé : ${sale.refundAmount} DH`
+                : 'Aucun remboursement'
+              : `Prix : ${row.appliedPrice} DH`,
+          code: item.barcode,
+          product: item.variant?.product?.name || '',
+          productType: item.variant?.product?.type || '',
+          color: item.variant?.color || '',
+          size: item.variant?.size || ''
+        })
+      }
+    } catch (err) {
+      console.error('[traceability] ventes récentes indisponibles', err)
+    }
+
+    try {
+      const reservationRows = await prisma.reservationItem.findMany({
+        include: { reservation: { include: { user: true, customer: true } }, stockItem: { include: { variant: { include: { product: true } } } } },
+        orderBy: { reservation: { startDate: 'desc' } },
+        take: 15
+      })
+      for (const row of reservationRows) {
+        const reservation = row.reservation
+        const item = row.stockItem
+        if (!reservation || !item) continue
+        feed.push({
+          id: `location-${row.id}`,
+          type: 'LOCATION',
+          date: toIsoDate(reservation.startDate),
+          user: reservation.user?.username || null,
+          title: `Location ${reservation.reservationNum}`,
+          detail: reservation.customer?.fullName ? `Client : ${reservation.customer.fullName}` : `Prix : ${row.appliedRentPrice} DH`,
+          code: item.barcode,
+          product: item.variant?.product?.name || '',
+          productType: item.variant?.product?.type || '',
+          color: item.variant?.color || '',
+          size: item.variant?.size || ''
+        })
+        if (reservation.actualReturnDate) {
+          feed.push({
+            id: `retour-${row.id}`,
+            type: 'RETOUR',
+            date: toIsoDate(reservation.actualReturnDate),
+            user: reservation.user?.username || null,
+            title: `Retour ${reservation.reservationNum}`,
+            detail: `Article revenu en stock`,
+            code: item.barcode,
+            product: item.variant?.product?.name || '',
+            productType: item.variant?.product?.type || '',
+            color: item.variant?.color || '',
+            size: item.variant?.size || ''
+          })
+        }
+      }
+    } catch (err) {
+      console.error('[traceability] locations récentes indisponibles', err)
+    }
+
+    feed.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    return feed.slice(0, 40)
+  })
+
+  // --- TRAÇABILITÉ : recherche manuelle par nom de produit (sans scanner) ---
+  ipcMain.handle('search-articles', async (_, query) => {
+    const text = String(query || '').trim()
+    if (text.length < 2) return []
+    const products = await prisma.product.findMany({
+      where: { OR: [{ name: { contains: text } }, { type: { contains: text } }] },
+      include: { variants: { include: { stockItems: true, supplier: true } } },
+      orderBy: { name: 'asc' },
+      take: 20
+    })
+    const arrivages = await loadArrivagesByVariant()
+    const rows: any[] = []
+    for (const product of products) {
+      for (const variant of product.variants || []) {
+        const items = variant.stockItems || []
+        const first = items[0]
+        const baseBarcode = first ? String(first.barcode).substring(0, String(first.barcode).lastIndexOf('-')) : barcodeBaseFor(product, variant)
+        const lastArrivage = (arrivages[variant.id] || [])[0]
+        rows.push({
+          code: baseBarcode,
+          product: product.name,
+          productType: product.type,
+          color: variant.color,
+          size: variant.size,
+          available: items.filter((item: any) => item.status === 'AVAILABLE').length,
+          sold: items.filter((item: any) => item.status === 'SOLD').length,
+          supplierName: (variant.supplier && variant.supplier.name) || variant.supplierName || '',
+          lastArrival: lastArrivage ? lastArrivage.date : null,
+          lastArrivalUser: lastArrivage ? lastArrivage.createdBy || null : null
+        })
+        if (rows.length >= 30) return rows
+      }
+    }
+    return rows
   })
 
   ipcMain.handle('get-active-rentals', async () => {
@@ -469,12 +1396,106 @@ ipcMain.handle('login', async (_, data) => {
     return await prisma.$transaction(async (tx: any) => {
       const sale = await tx.sale.findUnique({ where: { id: data.saleId }, include: { items: true } })
       if (!sale) throw new Error("Vente introuvable")
-      if (data.action === 'VALIDATE') return await tx.sale.update({ where: { id: data.saleId }, data: { status: 'COMPLETED', remainingAmount: 0 } })
-      if (data.action === 'CANCEL') {
-        const updatedSale = await tx.sale.update({ where: { id: data.saleId }, data: { status: 'CANCELLED' } })
-        for (const item of sale.items) await tx.stockItem.update({ where: { id: item.stockItemId }, data: { status: 'AVAILABLE' } })
-        return updatedSale
+      if (data.action === 'VALIDATE') {
+        if (sale.status === 'CANCELLED') throw new Error("Vente annulée : elle ne peut plus être validée.")
+        return await tx.sale.update({ where: { id: data.saleId }, data: { status: 'COMPLETED', remainingAmount: 0 } })
       }
+      if (data.action === 'CANCEL') {
+        // Une vente ne s'annule qu'une seule fois : sans cette garde, une annulation
+        // rejouée remettrait en stock un article déjà revendu (statut SOLD écrasé).
+        if (sale.status === 'CANCELLED') throw new Error("Cette vente est déjà annulée.")
+        // Annulation depuis l'historique : l'avance est conservée, aucun remboursement.
+        const guard = await tx.sale.updateMany({
+          where: { id: data.saleId, status: { not: 'CANCELLED' } },
+          data: { status: 'CANCELLED', cancelledAt: new Date(), cancelledBy: currentUserName(data?.username), refundAmount: 0 }
+        })
+        if (guard.count === 0) throw new Error("Cette vente est déjà annulée.")
+        for (const item of sale.items) {
+          await tx.stockItem.updateMany({ where: { id: item.stockItemId, status: { in: ['SOLD', 'RENTED'] } }, data: { status: 'AVAILABLE' } })
+        }
+        return await tx.sale.findUnique({ where: { id: data.saleId } })
+      }
+      throw new Error("Action inconnue.")
+    })
+  })
+
+  // =========================================================
+  // RETOUR / ANNULATION DE VENTE (comptoir)
+  // Le client rapporte un article : on retrouve la vente par le ticket
+  // (QR imprimé sur le ticket, ou numéro VNT-... tapé à la main), on rend
+  // l'argent encaissé et les articles retournent en stock.
+  // Une vente ne peut être annulée qu'une seule fois : la condition est
+  // vérifiée en base (updateMany ... status != CANCELLED), pas seulement à l'écran.
+  // =========================================================
+  const saleForReturnInclude = {
+    user: true,
+    customer: true,
+    items: { include: { stockItem: { include: { variant: { include: { product: true } } } } } }
+  }
+
+  // Montant réellement encaissé sur une vente, remboursement déduit.
+  // Une vente annulée sans remboursement (historique) garde son avance :
+  // le résultat est le même qu'avant l'ajout du champ refundAmount.
+  function receivedAmount(sale: any) {
+    const paid = sale?.paymentMethod === 'ON_DELIVERY' ? Number(sale?.advanceAmount || 0) : Number(sale?.finalAmount || 0)
+    if (sale?.status !== 'CANCELLED') return paid
+    return Math.max(0, paid - Number(sale?.refundAmount || 0))
+  }
+
+  // Ce que le client a réellement payé et qu'on lui rend : la totalité pour une
+  // vente encaissée, seulement l'avance pour une commande en attente de livraison.
+  function refundableAmount(sale: any) {
+    return sale?.paymentMethod === 'ON_DELIVERY' ? Number(sale?.advanceAmount || 0) : Number(sale?.finalAmount || 0)
+  }
+
+  ipcMain.handle('get-sale-for-return', async (_, rawCode) => {
+    const raw = String(rawCode ?? '').trim()
+    if (!raw) return null
+    const digits = raw.replace(/\D/g, '')
+    // Le QR du ticket contient le numéro complet ; on accepte aussi le numéro
+    // tapé sans le préfixe, en minuscules, ou l'identifiant interne.
+    const candidates = Array.from(new Set([
+      raw, raw.toUpperCase(),
+      `VNT-${raw}`, `VNT-${raw.toUpperCase()}`,
+      ...(digits ? [`VNT-${digits}`] : [])
+    ]))
+    const sale = await prisma.sale.findFirst({ where: { ticketNumber: { in: candidates } }, include: saleForReturnInclude })
+      || await prisma.sale.findUnique({ where: { id: raw }, include: saleForReturnInclude })
+    if (!sale) return null
+    return {
+      ...sale,
+      items: itemsWithVariantForRenderer(sale.items),
+      refundAmount: refundableAmount(sale),
+      recordedRefund: Number(sale.refundAmount || 0),
+      alreadyCancelled: sale.status === 'CANCELLED'
+    }
+  })
+
+  ipcMain.handle('cancel-sale-with-refund', async (_, data) => {
+    const saleId = String(data?.saleId || '')
+    if (!saleId) throw new Error('Vente introuvable.')
+    const cancelledBy = currentUserName(data?.username)
+    return await prisma.$transaction(async (tx: any) => {
+      const sale = await tx.sale.findUnique({ where: { id: saleId }, include: { items: { include: { stockItem: true } } } })
+      if (!sale) throw new Error('Vente introuvable.')
+      if (sale.status === 'CANCELLED') throw new Error('Cette vente est déjà annulée : aucun remboursement possible.')
+      const refundAmount = refundableAmount(sale)
+      const guard = await tx.sale.updateMany({
+        where: { id: saleId, status: { not: 'CANCELLED' } },
+        data: { status: 'CANCELLED', cancelledAt: new Date(), cancelledBy, refundAmount }
+      })
+      if (guard.count === 0) throw new Error('Cette vente est déjà annulée : aucun remboursement possible.')
+      let restoredItems = 0
+      for (const item of sale.items) {
+        // Seuls les articles encore portés par cette vente repassent en stock :
+        // un article déjà revenu ou déjà revendu ailleurs n'est pas touché.
+        const restored = await tx.stockItem.updateMany({
+          where: { id: item.stockItemId, status: { in: ['SOLD', 'RENTED'] } },
+          data: { status: 'AVAILABLE' }
+        })
+        restoredItems += restored.count
+      }
+      return { saleId, ticketNumber: sale.ticketNumber, refundAmount, restoredItems, cancelledBy, cancelledAt: new Date() }
     })
   })
 
@@ -567,7 +1588,7 @@ ipcMain.handle('login', async (_, data) => {
     })
 
     return {
-      todayRevenue: todaySales.reduce((acc: number, sale: any) => acc + (sale.status === 'CANCELLED' ? sale.advanceAmount : sale.finalAmount), 0),
+      todayRevenue: todaySales.reduce((acc: number, sale: any) => acc + receivedAmount(sale), 0),
       activeRentalsCount: activeRentals.length,
       totalStock: await prisma.stockItem.count({ where: { status: 'AVAILABLE' } }),
       lateRentals: activeRentals
@@ -581,7 +1602,7 @@ ipcMain.handle('login', async (_, data) => {
           reference: s.ticketNumber,
           customerName: s.customer?.fullName || null,
           date: s.createdAt,
-          amount: s.status === 'CANCELLED' ? s.advanceAmount : s.finalAmount,
+          amount: receivedAmount(s),
           status: s.status
         })),
         ...recentReservations.map((r: any) => ({
@@ -623,6 +1644,116 @@ ipcMain.handle('login', async (_, data) => {
   ipcMain.handle('add-category', async (_, name) => await prisma.category.create({ data: { name } }))
   ipcMain.handle('delete-category', async (_, id) => await prisma.category.delete({ where: { id } }))
   ipcMain.handle('get-fabrics', async () => await prisma.fabric.findMany({ orderBy: { name: 'asc' } }))
+
+  // --- Fournisseurs (liste gérée, même esprit que les catégories / tissus) ---
+  ipcMain.handle('get-suppliers', async () => await prisma.supplier.findMany({ orderBy: { name: 'asc' }, include: { _count: { select: { variants: true } } } }))
+  ipcMain.handle('create-supplier', async (_, data) => {
+    const name = String(data?.name || '').trim()
+    if (!name) throw new Error('Le nom du fournisseur est obligatoire.')
+    const exists = await prisma.supplier.findFirst({ where: { name } })
+    if (exists) throw new Error('Ce fournisseur existe déjà.')
+    return await prisma.supplier.create({ data: { name, phone: (data?.phone || '').trim() || null, note: (data?.note || '').trim() || null } })
+  })
+  ipcMain.handle('update-supplier', async (_, data) => {
+    const id = String(data?.id || '')
+    if (!id) throw new Error('Fournisseur introuvable.')
+    const name = String(data?.name || '').trim()
+    if (!name) throw new Error('Le nom du fournisseur est obligatoire.')
+    const clash = await prisma.supplier.findFirst({ where: { name, NOT: { id } } })
+    if (clash) throw new Error('Un autre fournisseur porte déjà ce nom.')
+    const payload: any = { name, phone: (data?.phone || '').trim() || null, note: (data?.note || '').trim() || null }
+    if (typeof data?.isActive === 'boolean') payload.isActive = data.isActive
+    return await prisma.supplier.update({ where: { id }, data: payload })
+  })
+  ipcMain.handle('set-supplier-active', async (_, data) => {
+    const id = String(data?.id || '')
+    if (!id) throw new Error('Fournisseur introuvable.')
+    return await prisma.supplier.update({ where: { id }, data: { isActive: Boolean(data?.isActive) } })
+  })
+  ipcMain.handle('delete-supplier', async (_, id) => {
+    const used = await prisma.productVariant.count({ where: { supplierId: String(id) } })
+    if (used > 0) throw new Error(`Ce fournisseur est utilisé par ${used} variante(s). Désactivez-le au lieu de le supprimer.`)
+    return await prisma.supplier.delete({ where: { id: String(id) } })
+  })
+
+  // --- Tailles (liste gérée, même esprit que les fournisseurs) ---
+  // SQL direct sur la table "Size" : elle est créée au démarrage par ensureSizeTable(),
+  // donc rien à régénérer côté Prisma pour que la mise à jour fonctionne.
+  ipcMain.handle('get-sizes', async () => {
+    const rows: any[] = await prisma.$queryRawUnsafe(
+      `SELECT s."id", s."name", s."sortOrder", s."isActive", s."createdAt",
+              (SELECT COUNT(*) FROM "ProductVariant" v WHERE UPPER(TRIM(v."size")) = UPPER(TRIM(s."name"))) AS "variantCount"
+       FROM "Size" s ORDER BY s."sortOrder" ASC, s."name" ASC`
+    )
+    return (Array.isArray(rows) ? rows : []).map((row: any) => ({
+      id: String(row.id),
+      name: String(row.name),
+      sortOrder: Number(row.sortOrder ?? 0),
+      isActive: row.isActive === 1 || row.isActive === true,
+      createdAt: row.createdAt,
+      _count: { variants: Number(row.variantCount ?? 0) }
+    }))
+  })
+  ipcMain.handle('create-size', async (_, data) => {
+    const name = String(data?.name || '').trim()
+    if (!name) throw new Error('Le nom de la taille est obligatoire.')
+    const exists: any[] = await prisma.$queryRawUnsafe(`SELECT "id" FROM "Size" WHERE UPPER(TRIM("name")) = UPPER(?)`, name)
+    if (Array.isArray(exists) && exists.length > 0) throw new Error('Cette taille existe déjà.')
+    const maxRows: any[] = await prisma.$queryRawUnsafe(`SELECT COALESCE(MAX("sortOrder"), 0) AS maxOrder FROM "Size"`)
+    const sortOrder = Number.isFinite(Number(data?.sortOrder))
+      ? Math.trunc(Number(data.sortOrder))
+      : Number(maxRows?.[0]?.maxOrder ?? 0) + 1
+    const id = crypto.randomUUID()
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "Size" ("id", "name", "sortOrder", "isActive", "createdAt") VALUES (?, ?, ?, 1, CURRENT_TIMESTAMP)`,
+      id, name, sortOrder
+    )
+    return { id, name, sortOrder, isActive: true, _count: { variants: 0 } }
+  })
+  ipcMain.handle('update-size', async (_, data) => {
+    const id = String(data?.id || '')
+    if (!id) throw new Error('Taille introuvable.')
+    const name = String(data?.name || '').trim()
+    if (!name) throw new Error('Le nom de la taille est obligatoire.')
+    const current: any[] = await prisma.$queryRawUnsafe(`SELECT "id", "name", "sortOrder" FROM "Size" WHERE "id" = ?`, id)
+    if (!Array.isArray(current) || current.length === 0) throw new Error('Taille introuvable.')
+    const oldName = String(current[0].name || '')
+    const clash: any[] = await prisma.$queryRawUnsafe(`SELECT "id" FROM "Size" WHERE UPPER(TRIM("name")) = UPPER(?) AND "id" <> ?`, name, id)
+    if (Array.isArray(clash) && clash.length > 0) throw new Error('Une autre taille porte déjà ce nom.')
+    const sortOrder = Number.isFinite(Number(data?.sortOrder))
+      ? Math.trunc(Number(data.sortOrder))
+      : Number(current[0].sortOrder ?? 0)
+    await prisma.$executeRawUnsafe(`UPDATE "Size" SET "name" = ?, "sortOrder" = ? WHERE "id" = ?`, name, sortOrder, id)
+    if (typeof data?.isActive === 'boolean') {
+      await prisma.$executeRawUnsafe(`UPDATE "Size" SET "isActive" = ? WHERE "id" = ?`, data.isActive ? 1 : 0, id)
+    }
+    // Renommer une taille renomme aussi les variantes qui l'utilisent : rien ne se perd
+    if (oldName && oldName !== name) {
+      await prisma.$executeRawUnsafe(
+        `UPDATE "ProductVariant" SET "size" = ? WHERE UPPER(TRIM("size")) = UPPER(TRIM(?))`,
+        name, oldName
+      )
+    }
+    return { id, name, sortOrder }
+  })
+  ipcMain.handle('set-size-active', async (_, data) => {
+    const id = String(data?.id || '')
+    if (!id) throw new Error('Taille introuvable.')
+    await prisma.$executeRawUnsafe(`UPDATE "Size" SET "isActive" = ? WHERE "id" = ?`, data?.isActive ? 1 : 0, id)
+    return { id, isActive: Boolean(data?.isActive) }
+  })
+  ipcMain.handle('delete-size', async (_, id) => {
+    const rows: any[] = await prisma.$queryRawUnsafe(`SELECT "name" FROM "Size" WHERE "id" = ?`, String(id))
+    if (!Array.isArray(rows) || rows.length === 0) throw new Error('Taille introuvable.')
+    const name = String(rows[0].name || '')
+    const used: any[] = await prisma.$queryRawUnsafe(
+      `SELECT COUNT(*) AS total FROM "ProductVariant" WHERE UPPER(TRIM("size")) = UPPER(TRIM(?))`, name
+    )
+    const total = Number(used?.[0]?.total ?? 0)
+    if (total > 0) throw new Error(`Cette taille est utilisée par ${total} variante(s). Désactivez-la au lieu de la supprimer.`)
+    await prisma.$executeRawUnsafe(`DELETE FROM "Size" WHERE "id" = ?`, String(id))
+    return { ok: true }
+  })
   ipcMain.handle('add-fabric', async (_, name) => await prisma.fabric.create({ data: { name } }))
   ipcMain.handle('delete-fabric', async (_, id) => await prisma.fabric.delete({ where: { id } }))
   ipcMain.handle('get-customers', async () => await prisma.customer.findMany({ orderBy: { fullName: 'asc' } }))
@@ -668,7 +1799,7 @@ ipcMain.handle('login', async (_, data) => {
   }
 
   const openBackupDialog = async () => {
-    return await dialog.showOpenDialog({
+    const options: any = {
       title: 'Choisir un fichier de sauvegarde',
       buttonLabel: 'Choisir',
       properties: ['openFile'],
@@ -676,7 +1807,12 @@ ipcMain.handle('login', async (_, data) => {
         { name: 'Sauvegarde Caftan (.db)', extensions: ['db'] },
         { name: 'Tous les fichiers', extensions: ['*'] }
       ]
-    })
+    }
+    // Le dialogue est rattache a la fenetre : sans parent, Windows peut le laisser
+    // derriere l'application et ne pas rendre le clavier en se fermant.
+    const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+    try { win?.focus() } catch (err) {}
+    return result
   }
 
   // Ouvre seulement le sélecteur de fichier (aucune modification de la base)
@@ -821,6 +1957,9 @@ ipcMain.handle('login', async (_, data) => {
       throw new Error("Accès refusé. Seul le compte maître peut effectuer cette action.")
     }
 
+    // Les arrivages partent avant les variantes (clé étrangère)
+    try { await prisma.$executeRawUnsafe(`DELETE FROM "Arrivage"`) } catch (e) {}
+
     // Suppression dans l'ordre exact pour respecter les clés étrangères (Foreign Keys)
     return await prisma.$transaction([
       prisma.saleItem.deleteMany(),
@@ -847,15 +1986,39 @@ ipcMain.handle('login', async (_, data) => {
       phone: data.phone || '',
       ice: data.ice || '',
       message: data.message || '',
-      rentalConditions: data.rentalConditions || ''
+      rentalConditions: data.rentalConditions || '',
+      // Afficheur client
+      displayEnabled: Boolean(data.displayEnabled),
+      displayPort: data.displayPort || null,
+      displayBaud: Number(data.displayBaud) || 9600,
+      displayProtocol: data.displayProtocol === 'TEXT' ? 'TEXT' : 'CD5220',
+      displayDecimal: data.displayDecimal === ',' ? ',' : '.'
     }
 
-    return await prisma.companySettings.upsert({ 
+    const saved = await prisma.companySettings.upsert({ 
       where: { id: "1" }, 
       update: updatePayload, 
       create: { id: "1", ...updatePayload } 
     })
+    // Les nouveaux réglages de l'afficheur s'appliquent tout de suite, sans redémarrer
+    await applyDisplaySettings(saved)
+    return saved
   })
+
+  // --- Afficheur client (afficheur de pôle série) ---
+  // Le total de la vente est envoyé par le POS, débouncé côté processus principal :
+  // plusieurs scans rapprochés n'écrivent qu'une seule trame.
+  ipcMain.handle('display-show-total', async (_, amount) => {
+    customerDisplay.showAmountDebounced(amount)
+    return { ok: true }
+  })
+  ipcMain.handle('display-clear', async () => await customerDisplay.clear())
+  ipcMain.handle('display-test', async () => await customerDisplay.showAmount(12.5))
+  ipcMain.handle('display-list-ports', async () => await listSerialPorts())
+  ipcMain.handle('display-status', async () => ({
+    settings: customerDisplay.getSettings(),
+    error: customerDisplay.getLastError()
+  }))
 }
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
@@ -864,4 +2027,11 @@ app.whenReady().then(async () => {
   setupDatabaseIPC()
   createWindow()
   scheduleDailyBackup()
+  // L'afficheur se connecte en arrière-plan : un port absent ne bloque pas le démarrage
+  prisma.companySettings.findUnique({ where: { id: '1' } })
+    .then((row: any) => applyDisplaySettings(row))
+    .catch((err: unknown) => console.error('[afficheur] réglages illisibles au démarrage', err))
 })
+
+// Ferme le port série proprement à la fermeture de l'application
+app.on('before-quit', () => { void customerDisplay.disconnect() })

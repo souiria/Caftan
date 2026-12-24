@@ -9,8 +9,12 @@ const Icons = {
 export default function CompanyScreen() {
   const [isLoading, setIsLoading] = useState(false)
   const [company, setCompany] = useState({
-    name: '', address: '', phone: '', ice: '', message: '', rentalConditions: ''
+    name: '', address: '', phone: '', ice: '', message: '', rentalConditions: '',
+    displayEnabled: false, displayPort: '', displayBaud: 9600, displayProtocol: 'CD5220', displayDecimal: '.'
   })
+  const [detectedPorts, setDetectedPorts] = useState<string[]>([])
+  const [isDetecting, setIsDetecting] = useState(false)
+  const [isTestingDisplay, setIsTestingDisplay] = useState(false)
 
   // État pour la modale de réinitialisation
   const [isResetModalOpen, setIsResetModalOpen] = useState(false)
@@ -29,7 +33,12 @@ export default function CompanyScreen() {
             phone: data.phone || '',
             ice: data.ice || '',
             message: data.message || '',
-            rentalConditions: data.rentalConditions || ''
+            rentalConditions: data.rentalConditions || '',
+            displayEnabled: Boolean(data.displayEnabled),
+            displayPort: data.displayPort || '',
+            displayBaud: Number(data.displayBaud) || 9600,
+            displayProtocol: data.displayProtocol === 'TEXT' ? 'TEXT' : 'CD5220',
+            displayDecimal: data.displayDecimal === ',' ? ',' : '.'
           })
         }
       })
@@ -46,7 +55,12 @@ export default function CompanyScreen() {
         phone: company.phone,
         ice: company.ice,
         message: company.message,
-        rentalConditions: company.rentalConditions
+        rentalConditions: company.rentalConditions,
+        displayEnabled: company.displayEnabled,
+        displayPort: company.displayPort,
+        displayBaud: company.displayBaud,
+        displayProtocol: company.displayProtocol,
+        displayDecimal: company.displayDecimal
       }
       
       await (window as any).api.updateCompany(dataToSave)
@@ -56,6 +70,42 @@ export default function CompanyScreen() {
       toast.error("Erreur lors de la sauvegarde du profil.")
     } finally {
       setIsLoading(false)
+    }
+  }
+
+  // Afficheur client : liste les ports COM présents, puis teste l'écriture
+  const handleDetectPorts = async () => {
+    setIsDetecting(true)
+    try {
+      const ports = await (window as any).api.displayListPorts()
+      setDetectedPorts(Array.isArray(ports) ? ports : [])
+      if (!ports || ports.length === 0) toast.error('Aucun port COM détecté. Vérifiez le câble et le pilote de l\'afficheur.')
+      else toast.success(`Port(s) détecté(s) : ${ports.join(', ')}`)
+    } catch (error: any) {
+      toast.error('Détection impossible : ' + (error?.message || ''))
+    } finally {
+      setIsDetecting(false)
+    }
+  }
+
+  const handleTestDisplay = async () => {
+    setIsTestingDisplay(true)
+    try {
+      // Le test utilise les réglages affichés, même avant l'enregistrement
+      await (window as any).api.updateCompany({
+        name: company.name, address: company.address, phone: company.phone, ice: company.ice,
+        message: company.message, rentalConditions: company.rentalConditions,
+        displayEnabled: company.displayEnabled, displayPort: company.displayPort,
+        displayBaud: company.displayBaud, displayProtocol: company.displayProtocol,
+        displayDecimal: company.displayDecimal
+      })
+      const result = await (window as any).api.displayTest()
+      if (result?.ok) toast.success('Prix de test envoyé à l\'afficheur (12.50).')
+      else toast.error(result?.error || "L'afficheur n'a pas répondu.")
+    } catch (error: any) {
+      toast.error('Test impossible : ' + (error?.message || ''))
+    } finally {
+      setIsTestingDisplay(false)
     }
   }
 
@@ -133,6 +183,104 @@ export default function CompanyScreen() {
                   className="w-full p-4 rounded-xl border-2 border-amber-100 bg-amber-50 mt-1 focus:border-amber-400 outline-none font-medium text-sm text-slate-800 resize-none" 
                   placeholder="- Tout retard entraînera une pénalité...&#10;- La caution sera restituée...&#10;- Tout dommage..." 
                 />
+              </div>
+            </div>
+          </div>
+
+
+          <div>
+            <h3 className="text-lg font-black text-slate-800 border-b border-slate-100 pb-2 mb-4">Afficheur Client (prix côté client)</h3>
+            <p className="text-xs text-slate-400 mb-4">
+              L'écran de la caisse affiche le total pendant la vente et revient à 0.00 après l'encaissement.
+              Laissez désactivé si aucun afficheur n'est branché.
+            </p>
+            <div className="grid grid-cols-2 gap-6">
+              <div className="col-span-2">
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={company.displayEnabled}
+                    onChange={e => setCompany({ ...company, displayEnabled: e.target.checked })}
+                    className="w-5 h-5 accent-[#043927]"
+                  />
+                  <span className="text-sm font-bold text-slate-700">Activer l'afficheur client</span>
+                </label>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase">Port COM</label>
+                <div className="flex gap-2 mt-1">
+                  <input
+                    type="text"
+                    list="detected-com-ports"
+                    value={company.displayPort}
+                    onChange={e => setCompany({ ...company, displayPort: e.target.value.toUpperCase() })}
+                    placeholder="COM3"
+                    className="flex-1 p-3 rounded-xl border border-slate-200 focus:border-[#043927] outline-none font-mono"
+                  />
+                  <datalist id="detected-com-ports">
+                    {detectedPorts.map(port => <option key={port} value={port} />)}
+                  </datalist>
+                  <button
+                    type="button"
+                    onClick={handleDetectPorts}
+                    disabled={isDetecting}
+                    className="px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors disabled:text-slate-400"
+                  >
+                    {isDetecting ? '...' : 'Détecter'}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase">Vitesse (baud)</label>
+                <select
+                  value={company.displayBaud}
+                  onChange={e => setCompany({ ...company, displayBaud: Number(e.target.value) })}
+                  className="w-full p-3 rounded-xl border border-slate-200 mt-1 focus:border-[#043927] outline-none bg-white"
+                >
+                  {[2400, 4800, 9600, 19200, 38400, 57600, 115200].map(rate => (
+                    <option key={rate} value={rate}>{rate}{rate === 9600 ? ' (par défaut)' : ''}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase">Protocole</label>
+                <select
+                  value={company.displayProtocol}
+                  onChange={e => setCompany({ ...company, displayProtocol: e.target.value })}
+                  className="w-full p-3 rounded-xl border border-slate-200 mt-1 focus:border-[#043927] outline-none bg-white"
+                >
+                  <option value="CD5220">CD5220 / ESC-POS (le plus courant)</option>
+                  <option value="TEXT">Texte simple (sans commandes)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase">Séparateur décimal</label>
+                <select
+                  value={company.displayDecimal}
+                  onChange={e => setCompany({ ...company, displayDecimal: e.target.value })}
+                  className="w-full p-3 rounded-xl border border-slate-200 mt-1 focus:border-[#043927] outline-none bg-white"
+                >
+                  <option value=".">Point (12.50)</option>
+                  <option value=",">Virgule (12,50)</option>
+                </select>
+              </div>
+
+              <div className="col-span-2">
+                <button
+                  type="button"
+                  onClick={handleTestDisplay}
+                  disabled={isTestingDisplay}
+                  className="bg-emerald-50 hover:bg-emerald-100 text-[#043927] font-bold py-2.5 px-5 rounded-xl text-sm transition-colors disabled:text-slate-400"
+                >
+                  {isTestingDisplay ? 'Envoi...' : "Tester l'afficheur (12.50)"}
+                </button>
+                <p className="text-xs text-slate-400 mt-2">
+                  Le test enregistre d'abord les réglages ci-dessus, puis envoie 12.50 à l'afficheur.
+                </p>
               </div>
             </div>
           </div>
