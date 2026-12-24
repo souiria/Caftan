@@ -38,7 +38,14 @@ async function applyDisplaySettings(row: any) {
     port: row?.displayPort || '',
     baudRate: Number(row?.displayBaud) || 9600,
     protocol: row?.displayProtocol === 'TEXT' ? 'TEXT' : 'CD5220',
-    decimalSeparator: row?.displayDecimal === ',' ? ',' : '.'
+    decimalSeparator: row?.displayDecimal === ',' ? ',' : '.',
+    // Réglages matériel : sans eux, un afficheur qui n'est pas en 9600 8N1
+    // reste sur son écran d'allumage (tous les segments allumés).
+    dataBits: Number(row?.displayBits) === 7 ? 7 : 8,
+    parity: row?.displayParity === 'Even' ? 'Even' : row?.displayParity === 'Odd' ? 'Odd' : 'None',
+    stopBits: Number(row?.displayStop) === 2 ? 2 : 1,
+    init: row?.displayInit === 'NONE' ? 'NONE' : row?.displayInit === 'CLEAR' ? 'CLEAR' : row?.displayInit === 'ESC_AT' ? 'ESC_AT' : 'ESC_AT_CLEAR',
+    columns: Number(row?.displayColumns) || 20
   })
 }
 
@@ -279,7 +286,12 @@ async function ensureDisplayColumns() {
       ['displayPort', `ALTER TABLE "CompanySettings" ADD COLUMN "displayPort" TEXT;`],
       ['displayBaud', `ALTER TABLE "CompanySettings" ADD COLUMN "displayBaud" INTEGER NOT NULL DEFAULT 9600;`],
       ['displayProtocol', `ALTER TABLE "CompanySettings" ADD COLUMN "displayProtocol" TEXT NOT NULL DEFAULT 'CD5220';`],
-      ['displayDecimal', `ALTER TABLE "CompanySettings" ADD COLUMN "displayDecimal" TEXT NOT NULL DEFAULT '.';`]
+      ['displayDecimal', `ALTER TABLE "CompanySettings" ADD COLUMN "displayDecimal" TEXT NOT NULL DEFAULT '.';`],
+      ['displayBits', `ALTER TABLE "CompanySettings" ADD COLUMN "displayBits" INTEGER NOT NULL DEFAULT 8;`],
+      ['displayParity', `ALTER TABLE "CompanySettings" ADD COLUMN "displayParity" TEXT NOT NULL DEFAULT 'None';`],
+      ['displayStop', `ALTER TABLE "CompanySettings" ADD COLUMN "displayStop" INTEGER NOT NULL DEFAULT 1;`],
+      ['displayInit', `ALTER TABLE "CompanySettings" ADD COLUMN "displayInit" TEXT NOT NULL DEFAULT 'ESC_AT_CLEAR';`],
+      ['displayColumns', `ALTER TABLE "CompanySettings" ADD COLUMN "displayColumns" INTEGER NOT NULL DEFAULT 20;`]
     ]
     for (const [name, sql] of additions) {
       if (names.includes(name)) continue
@@ -682,7 +694,7 @@ function createWindow() {
 }
 
 function setupDatabaseIPC() {
-  const handlers = ['login', 'get-users', 'create-user', 'update-user', 'get-products', 'create-product', 'create-variant', 'create-arrivage', 'update-variant', 'save-image-locally', 'get-item-by-barcode', 'get-traceability', 'get-traceability-feed', 'search-articles', 'focus-window', 'transfer-stock', 'get-active-rentals', 'create-rental', 'return-rental', 'get-available-rent-stock', 'get-dashboard-stats', 'create-sale', 'get-sales', 'update-sale-status', 'get-sale-for-return', 'cancel-sale-with-refund', 'get-reports-data', 'get-missing-purchase-prices', 'get-categories', 'add-category', 'delete-category', 'get-fabrics', 'add-fabric', 'delete-fabric', 'get-suppliers', 'create-supplier', 'update-supplier', 'set-supplier-active', 'delete-supplier', 'get-sizes', 'create-size', 'update-size', 'set-size-active', 'delete-size', 'get-customers', 'add-customer', 'update-customer', 'delete-customer', 'get-company', 'update-company', 'backup-now', 'list-backups', 'open-backups-folder', 'restore-backup', 'choose-backup-file', 'get-customer-details', 'display-show-total', 'display-clear', 'display-test', 'display-list-ports', 'display-status']
+  const handlers = ['login', 'get-users', 'create-user', 'update-user', 'get-products', 'create-product', 'create-variant', 'create-arrivage', 'update-variant', 'save-image-locally', 'get-item-by-barcode', 'get-traceability', 'get-traceability-feed', 'search-articles', 'focus-window', 'transfer-stock', 'get-active-rentals', 'create-rental', 'return-rental', 'get-available-rent-stock', 'get-dashboard-stats', 'create-sale', 'get-sales', 'update-sale-status', 'get-sale-for-return', 'cancel-sale-with-refund', 'get-reports-data', 'get-missing-purchase-prices', 'get-categories', 'add-category', 'delete-category', 'get-fabrics', 'add-fabric', 'delete-fabric', 'get-suppliers', 'create-supplier', 'update-supplier', 'set-supplier-active', 'delete-supplier', 'get-sizes', 'create-size', 'update-size', 'set-size-active', 'delete-size', 'get-customers', 'add-customer', 'update-customer', 'delete-customer', 'get-company', 'update-company', 'backup-now', 'list-backups', 'open-backups-folder', 'restore-backup', 'choose-backup-file', 'get-customer-details', 'display-show-total', 'display-clear', 'display-test', 'display-reinit', 'display-list-ports', 'display-status']
   handlers.forEach(h => ipcMain.removeHandler(h))
 
   // La photo choisie est compressée en JPEG (max 800px, qualité 80) et renvoyée en data URL.
@@ -1992,7 +2004,12 @@ ipcMain.handle('login', async (_, data) => {
       displayPort: data.displayPort || null,
       displayBaud: Number(data.displayBaud) || 9600,
       displayProtocol: data.displayProtocol === 'TEXT' ? 'TEXT' : 'CD5220',
-      displayDecimal: data.displayDecimal === ',' ? ',' : '.'
+      displayDecimal: data.displayDecimal === ',' ? ',' : '.',
+      displayBits: Number(data.displayBits) === 7 ? 7 : 8,
+      displayParity: data.displayParity === 'Even' ? 'Even' : data.displayParity === 'Odd' ? 'Odd' : 'None',
+      displayStop: Number(data.displayStop) === 2 ? 2 : 1,
+      displayInit: data.displayInit === 'NONE' ? 'NONE' : data.displayInit === 'CLEAR' ? 'CLEAR' : data.displayInit === 'ESC_AT' ? 'ESC_AT' : 'ESC_AT_CLEAR',
+      displayColumns: Number(data.displayColumns) || 20
     }
 
     const saved = await prisma.companySettings.upsert({ 
@@ -2015,9 +2032,11 @@ ipcMain.handle('login', async (_, data) => {
   ipcMain.handle('display-clear', async () => await customerDisplay.clear())
   ipcMain.handle('display-test', async () => await customerDisplay.showAmount(12.5))
   ipcMain.handle('display-list-ports', async () => await listSerialPorts())
+  ipcMain.handle('display-reinit', async () => await customerDisplay.reinitialize())
   ipcMain.handle('display-status', async () => ({
     settings: customerDisplay.getSettings(),
-    error: customerDisplay.getLastError()
+    error: customerDisplay.getLastError(),
+    frame: customerDisplay.getLastFrame()
   }))
 }
 

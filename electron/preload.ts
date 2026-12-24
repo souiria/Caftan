@@ -94,6 +94,7 @@ try {
     displayShowTotal: (amount: number) => ipcRenderer.invoke('display-show-total', amount),
     displayClear: () => ipcRenderer.invoke('display-clear'),
     displayTest: () => ipcRenderer.invoke('display-test'),
+    displayReinit: () => ipcRenderer.invoke('display-reinit'),
     displayListPorts: () => ipcRenderer.invoke('display-list-ports'),
     displayStatus: () => ipcRenderer.invoke('display-status'),
 

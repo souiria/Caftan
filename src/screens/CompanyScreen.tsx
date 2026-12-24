@@ -10,7 +10,8 @@ export default function CompanyScreen() {
   const [isLoading, setIsLoading] = useState(false)
   const [company, setCompany] = useState({
     name: '', address: '', phone: '', ice: '', message: '', rentalConditions: '',
-    displayEnabled: false, displayPort: '', displayBaud: 9600, displayProtocol: 'CD5220', displayDecimal: '.'
+    displayEnabled: false, displayPort: '', displayBaud: 9600, displayProtocol: 'CD5220', displayDecimal: '.',
+    displayBits: 8, displayParity: 'None', displayStop: 1, displayInit: 'ESC_AT_CLEAR', displayColumns: 20
   })
   const [detectedPorts, setDetectedPorts] = useState<string[]>([])
   const [isDetecting, setIsDetecting] = useState(false)
@@ -38,7 +39,12 @@ export default function CompanyScreen() {
             displayPort: data.displayPort || '',
             displayBaud: Number(data.displayBaud) || 9600,
             displayProtocol: data.displayProtocol === 'TEXT' ? 'TEXT' : 'CD5220',
-            displayDecimal: data.displayDecimal === ',' ? ',' : '.'
+            displayDecimal: data.displayDecimal === ',' ? ',' : '.',
+            displayBits: Number(data.displayBits) === 7 ? 7 : 8,
+            displayParity: data.displayParity === 'Even' ? 'Even' : data.displayParity === 'Odd' ? 'Odd' : 'None',
+            displayStop: Number(data.displayStop) === 2 ? 2 : 1,
+            displayInit: data.displayInit === 'NONE' ? 'NONE' : data.displayInit === 'CLEAR' ? 'CLEAR' : data.displayInit === 'ESC_AT' ? 'ESC_AT' : 'ESC_AT_CLEAR',
+            displayColumns: Number(data.displayColumns) || 20
           })
         }
       })
@@ -60,7 +66,12 @@ export default function CompanyScreen() {
         displayPort: company.displayPort,
         displayBaud: company.displayBaud,
         displayProtocol: company.displayProtocol,
-        displayDecimal: company.displayDecimal
+        displayDecimal: company.displayDecimal,
+        displayBits: company.displayBits,
+        displayParity: company.displayParity,
+        displayStop: company.displayStop,
+        displayInit: company.displayInit,
+        displayColumns: company.displayColumns
       }
       
       await (window as any).api.updateCompany(dataToSave)
@@ -88,6 +99,19 @@ export default function CompanyScreen() {
     }
   }
 
+  // Enregistre uniquement la partie afficheur (sans toucher au reste du profil)
+  const saveDisplaySettings = async () => {
+    await (window as any).api.updateCompany({
+      name: company.name, address: company.address, phone: company.phone, ice: company.ice,
+      message: company.message, rentalConditions: company.rentalConditions,
+      displayEnabled: company.displayEnabled, displayPort: company.displayPort,
+      displayBaud: company.displayBaud, displayProtocol: company.displayProtocol,
+      displayDecimal: company.displayDecimal, displayBits: company.displayBits,
+      displayParity: company.displayParity, displayStop: company.displayStop,
+      displayInit: company.displayInit, displayColumns: company.displayColumns
+    })
+  }
+
   const handleTestDisplay = async () => {
     setIsTestingDisplay(true)
     try {
@@ -97,13 +121,45 @@ export default function CompanyScreen() {
         message: company.message, rentalConditions: company.rentalConditions,
         displayEnabled: company.displayEnabled, displayPort: company.displayPort,
         displayBaud: company.displayBaud, displayProtocol: company.displayProtocol,
-        displayDecimal: company.displayDecimal
+        displayDecimal: company.displayDecimal, displayBits: company.displayBits,
+        displayParity: company.displayParity, displayStop: company.displayStop,
+        displayInit: company.displayInit, displayColumns: company.displayColumns
       })
       const result = await (window as any).api.displayTest()
       if (result?.ok) toast.success('Prix de test envoyé à l\'afficheur (12.50).')
       else toast.error(result?.error || "L'afficheur n'a pas répondu.")
     } catch (error: any) {
       toast.error('Test impossible : ' + (error?.message || ''))
+    } finally {
+      setIsTestingDisplay(false)
+    }
+  }
+
+  // Efface l'écran de l'afficheur (0C), avec les réglages affichés
+  const handleClearDisplay = async () => {
+    setIsTestingDisplay(true)
+    try {
+      await saveDisplaySettings()
+      const result = await (window as any).api.displayClear()
+      if (result?.ok) toast.success('Écran de l\'afficheur effacé.')
+      else toast.error(result?.error || "L'afficheur n'a pas répondu.")
+    } catch (error: any) {
+      toast.error('Effacement impossible : ' + (error?.message || ''))
+    } finally {
+      setIsTestingDisplay(false)
+    }
+  }
+
+  // Renvoie la trame d'initialisation seule (ESC @ + effacement)
+  const handleReinitDisplay = async () => {
+    setIsTestingDisplay(true)
+    try {
+      await saveDisplaySettings()
+      const result = await (window as any).api.displayReinit()
+      if (result?.ok) toast.success('Liaison réinitialisée (ESC @ + effacement envoyés).')
+      else toast.error(result?.error || "L'afficheur n'a pas répondu.")
+    } catch (error: any) {
+      toast.error('Réinitialisation impossible : ' + (error?.message || ''))
     } finally {
       setIsTestingDisplay(false)
     }
@@ -269,7 +325,72 @@ export default function CompanyScreen() {
                 </select>
               </div>
 
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase">Bits de données</label>
+                <select
+                  value={company.displayBits}
+                  onChange={e => setCompany({ ...company, displayBits: Number(e.target.value) })}
+                  className="w-full p-3 rounded-xl border border-slate-200 mt-1 focus:border-[#043927] outline-none bg-white"
+                >
+                  <option value={8}>8 bits (le plus courant)</option>
+                  <option value={7}>7 bits</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase">Parité</label>
+                <select
+                  value={company.displayParity}
+                  onChange={e => setCompany({ ...company, displayParity: e.target.value })}
+                  className="w-full p-3 rounded-xl border border-slate-200 mt-1 focus:border-[#043927] outline-none bg-white"
+                >
+                  <option value="None">Aucune (N)</option>
+                  <option value="Even">Paire (E)</option>
+                  <option value="Odd">Impaire (O)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase">Bits d'arrêt</label>
+                <select
+                  value={company.displayStop}
+                  onChange={e => setCompany({ ...company, displayStop: Number(e.target.value) })}
+                  className="w-full p-3 rounded-xl border border-slate-200 mt-1 focus:border-[#043927] outline-none bg-white"
+                >
+                  <option value={1}>1</option>
+                  <option value={2}>2</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase">Initialisation du port</label>
+                <select
+                  value={company.displayInit}
+                  onChange={e => setCompany({ ...company, displayInit: e.target.value })}
+                  className="w-full p-3 rounded-xl border border-slate-200 mt-1 focus:border-[#043927] outline-none bg-white"
+                >
+                  <option value="ESC_AT_CLEAR">ESC @ + effacement (1B 40 0C)</option>
+                  <option value="ESC_AT">ESC @ seul (1B 40)</option>
+                  <option value="CLEAR">Effacement seul (0C)</option>
+                  <option value="NONE">Aucune</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase">Largeur de l'écran (caractères)</label>
+                <select
+                  value={company.displayColumns}
+                  onChange={e => setCompany({ ...company, displayColumns: Number(e.target.value) })}
+                  className="w-full p-3 rounded-xl border border-slate-200 mt-1 focus:border-[#043927] outline-none bg-white"
+                >
+                  <option value={8}>8 (afficheur 8 chiffres)</option>
+                  <option value={16}>16</option>
+                  <option value={20}>20 (le plus courant)</option>
+                </select>
+              </div>
+
               <div className="col-span-2">
+                <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={handleTestDisplay}
@@ -278,8 +399,30 @@ export default function CompanyScreen() {
                 >
                   {isTestingDisplay ? 'Envoi...' : "Tester l'afficheur (12.50)"}
                 </button>
+                <button
+                  type="button"
+                  onClick={handleClearDisplay}
+                  disabled={isTestingDisplay}
+                  className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 px-5 rounded-xl text-sm transition-colors disabled:text-slate-400"
+                >
+                  Effacer l'écran
+                </button>
+                <button
+                  type="button"
+                  onClick={handleReinitDisplay}
+                  disabled={isTestingDisplay}
+                  className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 px-5 rounded-xl text-sm transition-colors disabled:text-slate-400"
+                >
+                  Réinitialiser la liaison
+                </button>
+                </div>
                 <p className="text-xs text-slate-400 mt-2">
                   Le test enregistre d'abord les réglages ci-dessus, puis envoie 12.50 à l'afficheur.
+                </p>
+                <p className="text-xs text-slate-400 mt-2">
+                  Afficheur qui montre 88888888 ou des chiffres fous : la vitesse, la parité ou l'initialisation ne correspondent pas.
+                  Essayez dans l'ordre 2400 puis 4800 bauds, le protocole CD5220, puis 7 bits avec parité paire.
+                  Le mode « Texte simple » n'envoie aucune commande : un afficheur CD5220 y reste muet.
                 </p>
               </div>
             </div>

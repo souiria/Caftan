@@ -18423,10 +18423,16 @@ export namespace Prisma {
 
   export type CompanySettingsAvgAggregateOutputType = {
     displayBaud: number | null
+    displayBits: number | null
+    displayStop: number | null
+    displayColumns: number | null
   }
 
   export type CompanySettingsSumAggregateOutputType = {
     displayBaud: number | null
+    displayBits: number | null
+    displayStop: number | null
+    displayColumns: number | null
   }
 
   export type CompanySettingsMinAggregateOutputType = {
@@ -18441,8 +18447,13 @@ export namespace Prisma {
     displayEnabled: boolean | null
     displayPort: string | null
     displayBaud: number | null
+    displayBits: number | null
+    displayParity: string | null
+    displayStop: number | null
+    displayInit: string | null
     displayProtocol: string | null
     displayDecimal: string | null
+    displayColumns: number | null
     updatedAt: Date | null
   }
 
@@ -18458,8 +18469,13 @@ export namespace Prisma {
     displayEnabled: boolean | null
     displayPort: string | null
     displayBaud: number | null
+    displayBits: number | null
+    displayParity: string | null
+    displayStop: number | null
+    displayInit: string | null
     displayProtocol: string | null
     displayDecimal: string | null
+    displayColumns: number | null
     updatedAt: Date | null
   }
 
@@ -18475,8 +18491,13 @@ export namespace Prisma {
     displayEnabled: number
     displayPort: number
     displayBaud: number
+    displayBits: number
+    displayParity: number
+    displayStop: number
+    displayInit: number
     displayProtocol: number
     displayDecimal: number
+    displayColumns: number
     updatedAt: number
     _all: number
   }
@@ -18484,10 +18505,16 @@ export namespace Prisma {
 
   export type CompanySettingsAvgAggregateInputType = {
     displayBaud?: true
+    displayBits?: true
+    displayStop?: true
+    displayColumns?: true
   }
 
   export type CompanySettingsSumAggregateInputType = {
     displayBaud?: true
+    displayBits?: true
+    displayStop?: true
+    displayColumns?: true
   }
 
   export type CompanySettingsMinAggregateInputType = {
@@ -18502,8 +18529,13 @@ export namespace Prisma {
     displayEnabled?: true
     displayPort?: true
     displayBaud?: true
+    displayBits?: true
+    displayParity?: true
+    displayStop?: true
+    displayInit?: true
     displayProtocol?: true
     displayDecimal?: true
+    displayColumns?: true
     updatedAt?: true
   }
 
@@ -18519,8 +18551,13 @@ export namespace Prisma {
     displayEnabled?: true
     displayPort?: true
     displayBaud?: true
+    displayBits?: true
+    displayParity?: true
+    displayStop?: true
+    displayInit?: true
     displayProtocol?: true
     displayDecimal?: true
+    displayColumns?: true
     updatedAt?: true
   }
 
@@ -18536,8 +18573,13 @@ export namespace Prisma {
     displayEnabled?: true
     displayPort?: true
     displayBaud?: true
+    displayBits?: true
+    displayParity?: true
+    displayStop?: true
+    displayInit?: true
     displayProtocol?: true
     displayDecimal?: true
+    displayColumns?: true
     updatedAt?: true
     _all?: true
   }
@@ -18640,8 +18682,13 @@ export namespace Prisma {
     displayEnabled: boolean
     displayPort: string | null
     displayBaud: number
+    displayBits: number
+    displayParity: string
+    displayStop: number
+    displayInit: string
     displayProtocol: string
     displayDecimal: string
+    displayColumns: number
     updatedAt: Date
     _count: CompanySettingsCountAggregateOutputType | null
     _avg: CompanySettingsAvgAggregateOutputType | null
@@ -18676,8 +18723,13 @@ export namespace Prisma {
     displayEnabled?: boolean
     displayPort?: boolean
     displayBaud?: boolean
+    displayBits?: boolean
+    displayParity?: boolean
+    displayStop?: boolean
+    displayInit?: boolean
     displayProtocol?: boolean
     displayDecimal?: boolean
+    displayColumns?: boolean
     updatedAt?: boolean
   }, ExtArgs["result"]["companySettings"]>
 
@@ -18693,8 +18745,13 @@ export namespace Prisma {
     displayEnabled?: boolean
     displayPort?: boolean
     displayBaud?: boolean
+    displayBits?: boolean
+    displayParity?: boolean
+    displayStop?: boolean
+    displayInit?: boolean
     displayProtocol?: boolean
     displayDecimal?: boolean
+    displayColumns?: boolean
     updatedAt?: boolean
   }, ExtArgs["result"]["companySettings"]>
 
@@ -18710,8 +18767,13 @@ export namespace Prisma {
     displayEnabled?: boolean
     displayPort?: boolean
     displayBaud?: boolean
+    displayBits?: boolean
+    displayParity?: boolean
+    displayStop?: boolean
+    displayInit?: boolean
     displayProtocol?: boolean
     displayDecimal?: boolean
+    displayColumns?: boolean
     updatedAt?: boolean
   }
 
@@ -18731,8 +18793,13 @@ export namespace Prisma {
       displayEnabled: boolean
       displayPort: string | null
       displayBaud: number
+      displayBits: number
+      displayParity: string
+      displayStop: number
+      displayInit: string
       displayProtocol: string
       displayDecimal: string
+      displayColumns: number
       updatedAt: Date
     }, ExtArgs["result"]["companySettings"]>
     composites: {}
@@ -19138,8 +19205,13 @@ export namespace Prisma {
     readonly displayEnabled: FieldRef<"CompanySettings", 'Boolean'>
     readonly displayPort: FieldRef<"CompanySettings", 'String'>
     readonly displayBaud: FieldRef<"CompanySettings", 'Int'>
+    readonly displayBits: FieldRef<"CompanySettings", 'Int'>
+    readonly displayParity: FieldRef<"CompanySettings", 'String'>
+    readonly displayStop: FieldRef<"CompanySettings", 'Int'>
+    readonly displayInit: FieldRef<"CompanySettings", 'String'>
     readonly displayProtocol: FieldRef<"CompanySettings", 'String'>
     readonly displayDecimal: FieldRef<"CompanySettings", 'String'>
+    readonly displayColumns: FieldRef<"CompanySettings", 'Int'>
     readonly updatedAt: FieldRef<"CompanySettings", 'DateTime'>
   }
     
@@ -19657,8 +19729,13 @@ export namespace Prisma {
     displayEnabled: 'displayEnabled',
     displayPort: 'displayPort',
     displayBaud: 'displayBaud',
+    displayBits: 'displayBits',
+    displayParity: 'displayParity',
+    displayStop: 'displayStop',
+    displayInit: 'displayInit',
     displayProtocol: 'displayProtocol',
     displayDecimal: 'displayDecimal',
+    displayColumns: 'displayColumns',
     updatedAt: 'updatedAt'
   };
 
@@ -20843,8 +20920,13 @@ export namespace Prisma {
     displayEnabled?: BoolFilter<"CompanySettings"> | boolean
     displayPort?: StringNullableFilter<"CompanySettings"> | string | null
     displayBaud?: IntFilter<"CompanySettings"> | number
+    displayBits?: IntFilter<"CompanySettings"> | number
+    displayParity?: StringFilter<"CompanySettings"> | string
+    displayStop?: IntFilter<"CompanySettings"> | number
+    displayInit?: StringFilter<"CompanySettings"> | string
     displayProtocol?: StringFilter<"CompanySettings"> | string
     displayDecimal?: StringFilter<"CompanySettings"> | string
+    displayColumns?: IntFilter<"CompanySettings"> | number
     updatedAt?: DateTimeFilter<"CompanySettings"> | Date | string
   }
 
@@ -20860,8 +20942,13 @@ export namespace Prisma {
     displayEnabled?: SortOrder
     displayPort?: SortOrderInput | SortOrder
     displayBaud?: SortOrder
+    displayBits?: SortOrder
+    displayParity?: SortOrder
+    displayStop?: SortOrder
+    displayInit?: SortOrder
     displayProtocol?: SortOrder
     displayDecimal?: SortOrder
+    displayColumns?: SortOrder
     updatedAt?: SortOrder
   }
 
@@ -20880,8 +20967,13 @@ export namespace Prisma {
     displayEnabled?: BoolFilter<"CompanySettings"> | boolean
     displayPort?: StringNullableFilter<"CompanySettings"> | string | null
     displayBaud?: IntFilter<"CompanySettings"> | number
+    displayBits?: IntFilter<"CompanySettings"> | number
+    displayParity?: StringFilter<"CompanySettings"> | string
+    displayStop?: IntFilter<"CompanySettings"> | number
+    displayInit?: StringFilter<"CompanySettings"> | string
     displayProtocol?: StringFilter<"CompanySettings"> | string
     displayDecimal?: StringFilter<"CompanySettings"> | string
+    displayColumns?: IntFilter<"CompanySettings"> | number
     updatedAt?: DateTimeFilter<"CompanySettings"> | Date | string
   }, "id">
 
@@ -20897,8 +20989,13 @@ export namespace Prisma {
     displayEnabled?: SortOrder
     displayPort?: SortOrderInput | SortOrder
     displayBaud?: SortOrder
+    displayBits?: SortOrder
+    displayParity?: SortOrder
+    displayStop?: SortOrder
+    displayInit?: SortOrder
     displayProtocol?: SortOrder
     displayDecimal?: SortOrder
+    displayColumns?: SortOrder
     updatedAt?: SortOrder
     _count?: CompanySettingsCountOrderByAggregateInput
     _avg?: CompanySettingsAvgOrderByAggregateInput
@@ -20922,8 +21019,13 @@ export namespace Prisma {
     displayEnabled?: BoolWithAggregatesFilter<"CompanySettings"> | boolean
     displayPort?: StringNullableWithAggregatesFilter<"CompanySettings"> | string | null
     displayBaud?: IntWithAggregatesFilter<"CompanySettings"> | number
+    displayBits?: IntWithAggregatesFilter<"CompanySettings"> | number
+    displayParity?: StringWithAggregatesFilter<"CompanySettings"> | string
+    displayStop?: IntWithAggregatesFilter<"CompanySettings"> | number
+    displayInit?: StringWithAggregatesFilter<"CompanySettings"> | string
     displayProtocol?: StringWithAggregatesFilter<"CompanySettings"> | string
     displayDecimal?: StringWithAggregatesFilter<"CompanySettings"> | string
+    displayColumns?: IntWithAggregatesFilter<"CompanySettings"> | number
     updatedAt?: DateTimeWithAggregatesFilter<"CompanySettings"> | Date | string
   }
 
@@ -22100,8 +22202,13 @@ export namespace Prisma {
     displayEnabled?: boolean
     displayPort?: string | null
     displayBaud?: number
+    displayBits?: number
+    displayParity?: string
+    displayStop?: number
+    displayInit?: string
     displayProtocol?: string
     displayDecimal?: string
+    displayColumns?: number
     updatedAt?: Date | string
   }
 
@@ -22117,8 +22224,13 @@ export namespace Prisma {
     displayEnabled?: boolean
     displayPort?: string | null
     displayBaud?: number
+    displayBits?: number
+    displayParity?: string
+    displayStop?: number
+    displayInit?: string
     displayProtocol?: string
     displayDecimal?: string
+    displayColumns?: number
     updatedAt?: Date | string
   }
 
@@ -22134,8 +22246,13 @@ export namespace Prisma {
     displayEnabled?: BoolFieldUpdateOperationsInput | boolean
     displayPort?: NullableStringFieldUpdateOperationsInput | string | null
     displayBaud?: IntFieldUpdateOperationsInput | number
+    displayBits?: IntFieldUpdateOperationsInput | number
+    displayParity?: StringFieldUpdateOperationsInput | string
+    displayStop?: IntFieldUpdateOperationsInput | number
+    displayInit?: StringFieldUpdateOperationsInput | string
     displayProtocol?: StringFieldUpdateOperationsInput | string
     displayDecimal?: StringFieldUpdateOperationsInput | string
+    displayColumns?: IntFieldUpdateOperationsInput | number
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
@@ -22151,8 +22268,13 @@ export namespace Prisma {
     displayEnabled?: BoolFieldUpdateOperationsInput | boolean
     displayPort?: NullableStringFieldUpdateOperationsInput | string | null
     displayBaud?: IntFieldUpdateOperationsInput | number
+    displayBits?: IntFieldUpdateOperationsInput | number
+    displayParity?: StringFieldUpdateOperationsInput | string
+    displayStop?: IntFieldUpdateOperationsInput | number
+    displayInit?: StringFieldUpdateOperationsInput | string
     displayProtocol?: StringFieldUpdateOperationsInput | string
     displayDecimal?: StringFieldUpdateOperationsInput | string
+    displayColumns?: IntFieldUpdateOperationsInput | number
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
@@ -22168,8 +22290,13 @@ export namespace Prisma {
     displayEnabled?: boolean
     displayPort?: string | null
     displayBaud?: number
+    displayBits?: number
+    displayParity?: string
+    displayStop?: number
+    displayInit?: string
     displayProtocol?: string
     displayDecimal?: string
+    displayColumns?: number
     updatedAt?: Date | string
   }
 
@@ -22185,8 +22312,13 @@ export namespace Prisma {
     displayEnabled?: BoolFieldUpdateOperationsInput | boolean
     displayPort?: NullableStringFieldUpdateOperationsInput | string | null
     displayBaud?: IntFieldUpdateOperationsInput | number
+    displayBits?: IntFieldUpdateOperationsInput | number
+    displayParity?: StringFieldUpdateOperationsInput | string
+    displayStop?: IntFieldUpdateOperationsInput | number
+    displayInit?: StringFieldUpdateOperationsInput | string
     displayProtocol?: StringFieldUpdateOperationsInput | string
     displayDecimal?: StringFieldUpdateOperationsInput | string
+    displayColumns?: IntFieldUpdateOperationsInput | number
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
@@ -22202,8 +22334,13 @@ export namespace Prisma {
     displayEnabled?: BoolFieldUpdateOperationsInput | boolean
     displayPort?: NullableStringFieldUpdateOperationsInput | string | null
     displayBaud?: IntFieldUpdateOperationsInput | number
+    displayBits?: IntFieldUpdateOperationsInput | number
+    displayParity?: StringFieldUpdateOperationsInput | string
+    displayStop?: IntFieldUpdateOperationsInput | number
+    displayInit?: StringFieldUpdateOperationsInput | string
     displayProtocol?: StringFieldUpdateOperationsInput | string
     displayDecimal?: StringFieldUpdateOperationsInput | string
+    displayColumns?: IntFieldUpdateOperationsInput | number
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
@@ -23144,13 +23281,21 @@ export namespace Prisma {
     displayEnabled?: SortOrder
     displayPort?: SortOrder
     displayBaud?: SortOrder
+    displayBits?: SortOrder
+    displayParity?: SortOrder
+    displayStop?: SortOrder
+    displayInit?: SortOrder
     displayProtocol?: SortOrder
     displayDecimal?: SortOrder
+    displayColumns?: SortOrder
     updatedAt?: SortOrder
   }
 
   export type CompanySettingsAvgOrderByAggregateInput = {
     displayBaud?: SortOrder
+    displayBits?: SortOrder
+    displayStop?: SortOrder
+    displayColumns?: SortOrder
   }
 
   export type CompanySettingsMaxOrderByAggregateInput = {
@@ -23165,8 +23310,13 @@ export namespace Prisma {
     displayEnabled?: SortOrder
     displayPort?: SortOrder
     displayBaud?: SortOrder
+    displayBits?: SortOrder
+    displayParity?: SortOrder
+    displayStop?: SortOrder
+    displayInit?: SortOrder
     displayProtocol?: SortOrder
     displayDecimal?: SortOrder
+    displayColumns?: SortOrder
     updatedAt?: SortOrder
   }
 
@@ -23182,13 +23332,21 @@ export namespace Prisma {
     displayEnabled?: SortOrder
     displayPort?: SortOrder
     displayBaud?: SortOrder
+    displayBits?: SortOrder
+    displayParity?: SortOrder
+    displayStop?: SortOrder
+    displayInit?: SortOrder
     displayProtocol?: SortOrder
     displayDecimal?: SortOrder
+    displayColumns?: SortOrder
     updatedAt?: SortOrder
   }
 
   export type CompanySettingsSumOrderByAggregateInput = {
     displayBaud?: SortOrder
+    displayBits?: SortOrder
+    displayStop?: SortOrder
+    displayColumns?: SortOrder
   }
 
   export type SaleCreateNestedManyWithoutUserInput = {
