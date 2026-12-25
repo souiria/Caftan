@@ -18454,6 +18454,10 @@ export namespace Prisma {
     displayProtocol: string | null
     displayDecimal: string | null
     displayColumns: number | null
+    drawerEnabled: boolean | null
+    drawerPrinter: string | null
+    drawerAutoOpen: boolean | null
+    drawerCommand: string | null
     updatedAt: Date | null
   }
 
@@ -18476,6 +18480,10 @@ export namespace Prisma {
     displayProtocol: string | null
     displayDecimal: string | null
     displayColumns: number | null
+    drawerEnabled: boolean | null
+    drawerPrinter: string | null
+    drawerAutoOpen: boolean | null
+    drawerCommand: string | null
     updatedAt: Date | null
   }
 
@@ -18498,6 +18506,10 @@ export namespace Prisma {
     displayProtocol: number
     displayDecimal: number
     displayColumns: number
+    drawerEnabled: number
+    drawerPrinter: number
+    drawerAutoOpen: number
+    drawerCommand: number
     updatedAt: number
     _all: number
   }
@@ -18536,6 +18548,10 @@ export namespace Prisma {
     displayProtocol?: true
     displayDecimal?: true
     displayColumns?: true
+    drawerEnabled?: true
+    drawerPrinter?: true
+    drawerAutoOpen?: true
+    drawerCommand?: true
     updatedAt?: true
   }
 
@@ -18558,6 +18574,10 @@ export namespace Prisma {
     displayProtocol?: true
     displayDecimal?: true
     displayColumns?: true
+    drawerEnabled?: true
+    drawerPrinter?: true
+    drawerAutoOpen?: true
+    drawerCommand?: true
     updatedAt?: true
   }
 
@@ -18580,6 +18600,10 @@ export namespace Prisma {
     displayProtocol?: true
     displayDecimal?: true
     displayColumns?: true
+    drawerEnabled?: true
+    drawerPrinter?: true
+    drawerAutoOpen?: true
+    drawerCommand?: true
     updatedAt?: true
     _all?: true
   }
@@ -18689,6 +18713,10 @@ export namespace Prisma {
     displayProtocol: string
     displayDecimal: string
     displayColumns: number
+    drawerEnabled: boolean
+    drawerPrinter: string
+    drawerAutoOpen: boolean
+    drawerCommand: string
     updatedAt: Date
     _count: CompanySettingsCountAggregateOutputType | null
     _avg: CompanySettingsAvgAggregateOutputType | null
@@ -18730,6 +18758,10 @@ export namespace Prisma {
     displayProtocol?: boolean
     displayDecimal?: boolean
     displayColumns?: boolean
+    drawerEnabled?: boolean
+    drawerPrinter?: boolean
+    drawerAutoOpen?: boolean
+    drawerCommand?: boolean
     updatedAt?: boolean
   }, ExtArgs["result"]["companySettings"]>
 
@@ -18752,6 +18784,10 @@ export namespace Prisma {
     displayProtocol?: boolean
     displayDecimal?: boolean
     displayColumns?: boolean
+    drawerEnabled?: boolean
+    drawerPrinter?: boolean
+    drawerAutoOpen?: boolean
+    drawerCommand?: boolean
     updatedAt?: boolean
   }, ExtArgs["result"]["companySettings"]>
 
@@ -18774,6 +18810,10 @@ export namespace Prisma {
     displayProtocol?: boolean
     displayDecimal?: boolean
     displayColumns?: boolean
+    drawerEnabled?: boolean
+    drawerPrinter?: boolean
+    drawerAutoOpen?: boolean
+    drawerCommand?: boolean
     updatedAt?: boolean
   }
 
@@ -18800,6 +18840,10 @@ export namespace Prisma {
       displayProtocol: string
       displayDecimal: string
       displayColumns: number
+      drawerEnabled: boolean
+      drawerPrinter: string
+      drawerAutoOpen: boolean
+      drawerCommand: string
       updatedAt: Date
     }, ExtArgs["result"]["companySettings"]>
     composites: {}
@@ -19212,6 +19256,10 @@ export namespace Prisma {
     readonly displayProtocol: FieldRef<"CompanySettings", 'String'>
     readonly displayDecimal: FieldRef<"CompanySettings", 'String'>
     readonly displayColumns: FieldRef<"CompanySettings", 'Int'>
+    readonly drawerEnabled: FieldRef<"CompanySettings", 'Boolean'>
+    readonly drawerPrinter: FieldRef<"CompanySettings", 'String'>
+    readonly drawerAutoOpen: FieldRef<"CompanySettings", 'Boolean'>
+    readonly drawerCommand: FieldRef<"CompanySettings", 'String'>
     readonly updatedAt: FieldRef<"CompanySettings", 'DateTime'>
   }
     
@@ -19736,6 +19784,10 @@ export namespace Prisma {
     displayProtocol: 'displayProtocol',
     displayDecimal: 'displayDecimal',
     displayColumns: 'displayColumns',
+    drawerEnabled: 'drawerEnabled',
+    drawerPrinter: 'drawerPrinter',
+    drawerAutoOpen: 'drawerAutoOpen',
+    drawerCommand: 'drawerCommand',
     updatedAt: 'updatedAt'
   };
 
@@ -20927,6 +20979,10 @@ export namespace Prisma {
     displayProtocol?: StringFilter<"CompanySettings"> | string
     displayDecimal?: StringFilter<"CompanySettings"> | string
     displayColumns?: IntFilter<"CompanySettings"> | number
+    drawerEnabled?: BoolFilter<"CompanySettings"> | boolean
+    drawerPrinter?: StringFilter<"CompanySettings"> | string
+    drawerAutoOpen?: BoolFilter<"CompanySettings"> | boolean
+    drawerCommand?: StringFilter<"CompanySettings"> | string
     updatedAt?: DateTimeFilter<"CompanySettings"> | Date | string
   }
 
@@ -20949,6 +21005,10 @@ export namespace Prisma {
     displayProtocol?: SortOrder
     displayDecimal?: SortOrder
     displayColumns?: SortOrder
+    drawerEnabled?: SortOrder
+    drawerPrinter?: SortOrder
+    drawerAutoOpen?: SortOrder
+    drawerCommand?: SortOrder
     updatedAt?: SortOrder
   }
 
@@ -20974,6 +21034,10 @@ export namespace Prisma {
     displayProtocol?: StringFilter<"CompanySettings"> | string
     displayDecimal?: StringFilter<"CompanySettings"> | string
     displayColumns?: IntFilter<"CompanySettings"> | number
+    drawerEnabled?: BoolFilter<"CompanySettings"> | boolean
+    drawerPrinter?: StringFilter<"CompanySettings"> | string
+    drawerAutoOpen?: BoolFilter<"CompanySettings"> | boolean
+    drawerCommand?: StringFilter<"CompanySettings"> | string
     updatedAt?: DateTimeFilter<"CompanySettings"> | Date | string
   }, "id">
 
@@ -20996,6 +21060,10 @@ export namespace Prisma {
     displayProtocol?: SortOrder
     displayDecimal?: SortOrder
     displayColumns?: SortOrder
+    drawerEnabled?: SortOrder
+    drawerPrinter?: SortOrder
+    drawerAutoOpen?: SortOrder
+    drawerCommand?: SortOrder
     updatedAt?: SortOrder
     _count?: CompanySettingsCountOrderByAggregateInput
     _avg?: CompanySettingsAvgOrderByAggregateInput
@@ -21026,6 +21094,10 @@ export namespace Prisma {
     displayProtocol?: StringWithAggregatesFilter<"CompanySettings"> | string
     displayDecimal?: StringWithAggregatesFilter<"CompanySettings"> | string
     displayColumns?: IntWithAggregatesFilter<"CompanySettings"> | number
+    drawerEnabled?: BoolWithAggregatesFilter<"CompanySettings"> | boolean
+    drawerPrinter?: StringWithAggregatesFilter<"CompanySettings"> | string
+    drawerAutoOpen?: BoolWithAggregatesFilter<"CompanySettings"> | boolean
+    drawerCommand?: StringWithAggregatesFilter<"CompanySettings"> | string
     updatedAt?: DateTimeWithAggregatesFilter<"CompanySettings"> | Date | string
   }
 
@@ -22209,6 +22281,10 @@ export namespace Prisma {
     displayProtocol?: string
     displayDecimal?: string
     displayColumns?: number
+    drawerEnabled?: boolean
+    drawerPrinter?: string
+    drawerAutoOpen?: boolean
+    drawerCommand?: string
     updatedAt?: Date | string
   }
 
@@ -22231,6 +22307,10 @@ export namespace Prisma {
     displayProtocol?: string
     displayDecimal?: string
     displayColumns?: number
+    drawerEnabled?: boolean
+    drawerPrinter?: string
+    drawerAutoOpen?: boolean
+    drawerCommand?: string
     updatedAt?: Date | string
   }
 
@@ -22253,6 +22333,10 @@ export namespace Prisma {
     displayProtocol?: StringFieldUpdateOperationsInput | string
     displayDecimal?: StringFieldUpdateOperationsInput | string
     displayColumns?: IntFieldUpdateOperationsInput | number
+    drawerEnabled?: BoolFieldUpdateOperationsInput | boolean
+    drawerPrinter?: StringFieldUpdateOperationsInput | string
+    drawerAutoOpen?: BoolFieldUpdateOperationsInput | boolean
+    drawerCommand?: StringFieldUpdateOperationsInput | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
@@ -22275,6 +22359,10 @@ export namespace Prisma {
     displayProtocol?: StringFieldUpdateOperationsInput | string
     displayDecimal?: StringFieldUpdateOperationsInput | string
     displayColumns?: IntFieldUpdateOperationsInput | number
+    drawerEnabled?: BoolFieldUpdateOperationsInput | boolean
+    drawerPrinter?: StringFieldUpdateOperationsInput | string
+    drawerAutoOpen?: BoolFieldUpdateOperationsInput | boolean
+    drawerCommand?: StringFieldUpdateOperationsInput | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
@@ -22297,6 +22385,10 @@ export namespace Prisma {
     displayProtocol?: string
     displayDecimal?: string
     displayColumns?: number
+    drawerEnabled?: boolean
+    drawerPrinter?: string
+    drawerAutoOpen?: boolean
+    drawerCommand?: string
     updatedAt?: Date | string
   }
 
@@ -22319,6 +22411,10 @@ export namespace Prisma {
     displayProtocol?: StringFieldUpdateOperationsInput | string
     displayDecimal?: StringFieldUpdateOperationsInput | string
     displayColumns?: IntFieldUpdateOperationsInput | number
+    drawerEnabled?: BoolFieldUpdateOperationsInput | boolean
+    drawerPrinter?: StringFieldUpdateOperationsInput | string
+    drawerAutoOpen?: BoolFieldUpdateOperationsInput | boolean
+    drawerCommand?: StringFieldUpdateOperationsInput | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
@@ -22341,6 +22437,10 @@ export namespace Prisma {
     displayProtocol?: StringFieldUpdateOperationsInput | string
     displayDecimal?: StringFieldUpdateOperationsInput | string
     displayColumns?: IntFieldUpdateOperationsInput | number
+    drawerEnabled?: BoolFieldUpdateOperationsInput | boolean
+    drawerPrinter?: StringFieldUpdateOperationsInput | string
+    drawerAutoOpen?: BoolFieldUpdateOperationsInput | boolean
+    drawerCommand?: StringFieldUpdateOperationsInput | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
@@ -23288,6 +23388,10 @@ export namespace Prisma {
     displayProtocol?: SortOrder
     displayDecimal?: SortOrder
     displayColumns?: SortOrder
+    drawerEnabled?: SortOrder
+    drawerPrinter?: SortOrder
+    drawerAutoOpen?: SortOrder
+    drawerCommand?: SortOrder
     updatedAt?: SortOrder
   }
 
@@ -23317,6 +23421,10 @@ export namespace Prisma {
     displayProtocol?: SortOrder
     displayDecimal?: SortOrder
     displayColumns?: SortOrder
+    drawerEnabled?: SortOrder
+    drawerPrinter?: SortOrder
+    drawerAutoOpen?: SortOrder
+    drawerCommand?: SortOrder
     updatedAt?: SortOrder
   }
 
@@ -23339,6 +23447,10 @@ export namespace Prisma {
     displayProtocol?: SortOrder
     displayDecimal?: SortOrder
     displayColumns?: SortOrder
+    drawerEnabled?: SortOrder
+    drawerPrinter?: SortOrder
+    drawerAutoOpen?: SortOrder
+    drawerCommand?: SortOrder
     updatedAt?: SortOrder
   }
 

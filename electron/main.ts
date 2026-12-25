@@ -5,6 +5,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import crypto from 'node:crypto' 
 import os from 'node:os'
+import { spawn } from 'node:child_process'
 import { CustomerDisplay, listSerialPorts } from './customerDisplay'
 
 const require = createRequire(import.meta.url)
@@ -47,6 +48,193 @@ async function applyDisplaySettings(row: any) {
     init: row?.displayInit === 'NONE' ? 'NONE' : row?.displayInit === 'CLEAR' ? 'CLEAR' : row?.displayInit === 'ESC_AT' ? 'ESC_AT' : 'ESC_AT_CLEAR',
     columns: Number(row?.displayColumns) || 20
   })
+}
+
+// =========================================================
+// TIROIR-CAISSE : une impulsion ESC/POS envoyée à la file d'impression
+//
+// Le tiroir n'est pas un périphérique à part : c'est un électro-aimant
+// branché sur la prise RJ11 "DK" de l'imprimante des tickets. Il s'ouvre
+// quand l'imprimante reçoit la commande ESC p (1B 70 m t1 t2).
+//
+// Le ticket est imprimé en HTML par le renderer (window.print), donc les
+// octets ESC/POS ne peuvent pas passer par ce chemin : on écrit les octets
+// directement dans la file d'impression Windows avec WritePrinter
+// (winspool.drv), depuis PowerShell. Aucune dépendance npm, même méthode
+// que l'afficheur client (voir customerDisplay.ts).
+// =========================================================
+
+interface DrawerSettings {
+  enabled: boolean
+  printer: string
+  autoOpen: boolean
+  command: string
+}
+
+const DEFAULT_DRAWER_SETTINGS: DrawerSettings = {
+  enabled: false,
+  printer: 'Pos58 printer',
+  autoOpen: true,
+  command: '1B 70 00 19 FA'
+}
+
+let drawerSettings: DrawerSettings = { ...DEFAULT_DRAWER_SETTINGS }
+let drawerLast: { command: string; printer: string; ok: boolean; error: string | null; at: string | null } =
+  { command: '', printer: '', ok: false, error: null, at: null }
+
+// "1B 70 00 19 FA" -> "1B 70 00 19 FA" (majuscules, un octet par case).
+// Toute écriture douteuse retombe sur la commande par défaut : ces octets
+// partent directement dans l'imprimante, on n'y laisse rien passer.
+function normalizeDrawerCommand(raw: unknown): string {
+  if (typeof raw !== 'string') return DEFAULT_DRAWER_SETTINGS.command
+  const parts = raw.trim().toUpperCase().replace(/0X/g, '').split(/[\s,;:\-]+/).filter(Boolean)
+  if (parts.length === 0 || parts.length > 32) return DEFAULT_DRAWER_SETTINGS.command
+  for (const part of parts) {
+    if (!/^[0-9A-F]{1,2}$/.test(part)) return DEFAULT_DRAWER_SETTINGS.command
+  }
+  return parts.map(part => part.padStart(2, '0')).join(' ')
+}
+
+function drawerBytes(command: string): number[] {
+  return normalizeDrawerCommand(command).split(' ').map(hex => parseInt(hex, 16))
+}
+
+// Réglages lus en base, comme ceux de l'afficheur.
+function applyDrawerSettings(row: any) {
+  drawerSettings = {
+    enabled: Boolean(row?.drawerEnabled),
+    printer: String(row?.drawerPrinter || DEFAULT_DRAWER_SETTINGS.printer).trim() || DEFAULT_DRAWER_SETTINGS.printer,
+    autoOpen: row?.drawerAutoOpen === undefined || row?.drawerAutoOpen === null
+      ? DEFAULT_DRAWER_SETTINGS.autoOpen
+      : Boolean(row.drawerAutoOpen),
+    command: normalizeDrawerCommand(row?.drawerCommand)
+  }
+}
+
+// Nom de fichier ou d'imprimante -> littéral PowerShell (aucune interpolation).
+function psQuote(value: string): string {
+  return "'" + String(value).replace(/'/g, "''") + "'"
+}
+
+// Script PowerShell complet : Add-Type une fois, une impulsion, on rend la main.
+// Le nom de l'imprimante et les octets sont les seules valeurs injectées,
+// l'un en littéral, l'autre en tableau d'octets.
+function buildDrawerScript(printer: string, command: string): string {
+  const bytes = drawerBytes(command).map(b => '0x' + b.toString(16).toUpperCase().padStart(2, '0')).join(',')
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    '$printerName = ' + psQuote(printer),
+    '$bytes = [byte[]](' + bytes + ')',
+    'Add-Type -TypeDefinition @"',
+    'using System;',
+    'using System.Runtime.InteropServices;',
+    'public class CaftanRawPrinter {',
+    '  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]',
+    '  public class DOCINFOA {',
+    '    [MarshalAs(UnmanagedType.LPWStr)] public string pDocName;',
+    '    [MarshalAs(UnmanagedType.LPWStr)] public string pOutputFile;',
+    '    [MarshalAs(UnmanagedType.LPWStr)] public string pDataType;',
+    '  }',
+    '  [DllImport("winspool.drv", EntryPoint = "OpenPrinterW", SetLastError = true, CharSet = CharSet.Unicode)]',
+    '  public static extern bool OpenPrinter(string src, out IntPtr hPrinter, IntPtr pd);',
+    '  [DllImport("winspool.drv", EntryPoint = "ClosePrinter", SetLastError = true)]',
+    '  public static extern bool ClosePrinter(IntPtr hPrinter);',
+    '  [DllImport("winspool.drv", EntryPoint = "StartDocPrinterW", SetLastError = true, CharSet = CharSet.Unicode)]',
+    '  public static extern bool StartDocPrinter(IntPtr hPrinter, int level, [In, MarshalAs(UnmanagedType.LPStruct)] DOCINFOA di);',
+    '  [DllImport("winspool.drv", EntryPoint = "EndDocPrinter", SetLastError = true)]',
+    '  public static extern bool EndDocPrinter(IntPtr hPrinter);',
+    '  [DllImport("winspool.drv", EntryPoint = "StartPagePrinter", SetLastError = true)]',
+    '  public static extern bool StartPagePrinter(IntPtr hPrinter);',
+    '  [DllImport("winspool.drv", EntryPoint = "EndPagePrinter", SetLastError = true)]',
+    '  public static extern bool EndPagePrinter(IntPtr hPrinter);',
+    '  [DllImport("winspool.drv", EntryPoint = "WritePrinter", SetLastError = true)]',
+    '  public static extern bool WritePrinter(IntPtr hPrinter, IntPtr pBytes, int dwCount, out int dwWritten);',
+    '  public static void Send(string printer, byte[] data) {',
+    '    IntPtr handle;',
+    '    if (!OpenPrinter(printer, out handle, IntPtr.Zero)) throw new Exception("imprimante introuvable : " + printer);',
+    '    try {',
+    '      DOCINFOA di = new DOCINFOA();',
+    '      di.pDocName = "Tiroir-caisse";',
+    '      di.pDataType = "RAW";',
+    '      if (!StartDocPrinter(handle, 1, di)) throw new Exception("document refuse par le spouleur");',
+    '      try {',
+    '        if (!StartPagePrinter(handle)) throw new Exception("page refusee par le spouleur");',
+    '        IntPtr buffer = Marshal.AllocCoTaskMem(data.Length);',
+    '        try {',
+    '          Marshal.Copy(data, 0, buffer, data.Length);',
+    '          int written;',
+    '          if (!WritePrinter(handle, buffer, data.Length, out written)) throw new Exception("ecriture refusee par le spouleur");',
+    '          if (written != data.Length) throw new Exception("ecriture partielle (" + written + "/" + data.Length + " octets)");',
+    '        } finally { Marshal.FreeCoTaskMem(buffer); }',
+    '        EndPagePrinter(handle);',
+    '      } finally { EndDocPrinter(handle); }',
+    '    } finally { ClosePrinter(handle); }',
+    '  }',
+    '}',
+    '"@',
+    'try {',
+    '  [CaftanRawPrinter]::Send($printerName, $bytes)',
+    "  [Console]::Out.WriteLine('OK')",
+    '} catch {',
+    "  [Console]::Out.WriteLine('ERR ' + $_.Exception.Message)",
+    '}',
+    '[Console]::Out.Flush()'
+  ].join('\r\n')
+}
+
+// Lance le script et lit sa réponse : "OK" ou "ERR <message>".
+function runDrawerScript(script: string): Promise<{ ok: boolean; error?: string }> {
+  return new Promise(resolve => {
+    if (process.platform !== 'win32') return resolve({ ok: false, error: 'Le tiroir-caisse ne fonctionne que sous Windows.' })
+    let settled = false
+    let stdout = ''
+    let stderr = ''
+    const finish = (value: { ok: boolean; error?: string }) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(value)
+    }
+    const child = spawn(
+      'powershell.exe',
+      ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
+      { windowsHide: true }
+    )
+    // Garde-fou : un spouleur bloqué ne doit pas figer la caisse.
+    const timer = setTimeout(() => {
+      try { child.kill() } catch (err) { /* déjà terminé */ }
+      finish({ ok: false, error: "L'imprimante n'a pas répondu (délai dépassé)." })
+    }, 15000)
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', (chunk: string) => { stdout += chunk })
+    child.stderr.setEncoding('utf8')
+    child.stderr.on('data', (chunk: string) => { stderr += chunk })
+    child.on('error', (err: Error) => finish({ ok: false, error: err.message }))
+    child.on('exit', () => {
+      const text = stdout.trim()
+      if (/(^|\n)OK(\r?\n|$)/.test(text)) return finish({ ok: true })
+      const line = text.split(/\r?\n/).map(l => l.trim()).find(l => l.startsWith('ERR'))
+      if (line) return finish({ ok: false, error: line.replace(/^ERR\s*/, '') })
+      finish({ ok: false, error: stderr.trim() || "Le tiroir n'a pas pu être ouvert." })
+    })
+  })
+}
+
+// Ouvre le tiroir.
+//   source 'auto'   : après une vente encaissée (respecte "ouvrir après chaque ticket")
+//   source 'manual' : bouton du POS (respecte seulement l'activation)
+//   source 'test'   : bouton de la page admin, envoie même si l'option est désactivée
+async function openDrawer(source: 'auto' | 'manual' | 'test'): Promise<{ ok: boolean; error?: string; skipped?: boolean }> {
+  if (source !== 'test') {
+    if (!drawerSettings.enabled) return { ok: false, skipped: true, error: 'Le tiroir-caisse est désactivé dans les paramètres.' }
+    if (source === 'auto' && !drawerSettings.autoOpen) return { ok: false, skipped: true }
+  }
+  const command = normalizeDrawerCommand(drawerSettings.command)
+  const printer = drawerSettings.printer
+  const result = await runDrawerScript(buildDrawerScript(printer, command))
+  drawerLast = { command, printer, ok: result.ok, error: result.error || null, at: new Date().toISOString() }
+  if (!result.ok) console.error('[tiroir] ouverture impossible :', result.error)
+  return result
 }
 
 // =========================================================
@@ -291,7 +479,11 @@ async function ensureDisplayColumns() {
       ['displayParity', `ALTER TABLE "CompanySettings" ADD COLUMN "displayParity" TEXT NOT NULL DEFAULT 'None';`],
       ['displayStop', `ALTER TABLE "CompanySettings" ADD COLUMN "displayStop" INTEGER NOT NULL DEFAULT 1;`],
       ['displayInit', `ALTER TABLE "CompanySettings" ADD COLUMN "displayInit" TEXT NOT NULL DEFAULT 'ESC_AT_CLEAR';`],
-      ['displayColumns', `ALTER TABLE "CompanySettings" ADD COLUMN "displayColumns" INTEGER NOT NULL DEFAULT 20;`]
+      ['displayColumns', `ALTER TABLE "CompanySettings" ADD COLUMN "displayColumns" INTEGER NOT NULL DEFAULT 20;`],
+      ['drawerEnabled', `ALTER TABLE "CompanySettings" ADD COLUMN "drawerEnabled" BOOLEAN NOT NULL DEFAULT 0;`],
+      ['drawerPrinter', `ALTER TABLE "CompanySettings" ADD COLUMN "drawerPrinter" TEXT NOT NULL DEFAULT 'Pos58 printer';`],
+      ['drawerAutoOpen', `ALTER TABLE "CompanySettings" ADD COLUMN "drawerAutoOpen" BOOLEAN NOT NULL DEFAULT 1;`],
+      ['drawerCommand', `ALTER TABLE "CompanySettings" ADD COLUMN "drawerCommand" TEXT NOT NULL DEFAULT '1B 70 00 19 FA';`]
     ]
     for (const [name, sql] of additions) {
       if (names.includes(name)) continue
@@ -694,7 +886,7 @@ function createWindow() {
 }
 
 function setupDatabaseIPC() {
-  const handlers = ['login', 'get-users', 'create-user', 'update-user', 'get-products', 'create-product', 'create-variant', 'create-arrivage', 'update-variant', 'save-image-locally', 'get-item-by-barcode', 'get-traceability', 'get-traceability-feed', 'search-articles', 'focus-window', 'transfer-stock', 'get-active-rentals', 'create-rental', 'return-rental', 'get-available-rent-stock', 'get-dashboard-stats', 'create-sale', 'get-sales', 'update-sale-status', 'get-sale-for-return', 'cancel-sale-with-refund', 'get-reports-data', 'get-missing-purchase-prices', 'get-categories', 'add-category', 'delete-category', 'get-fabrics', 'add-fabric', 'delete-fabric', 'get-suppliers', 'create-supplier', 'update-supplier', 'set-supplier-active', 'delete-supplier', 'get-sizes', 'create-size', 'update-size', 'set-size-active', 'delete-size', 'get-customers', 'add-customer', 'update-customer', 'delete-customer', 'get-company', 'update-company', 'backup-now', 'list-backups', 'open-backups-folder', 'restore-backup', 'choose-backup-file', 'get-customer-details', 'display-show-total', 'display-clear', 'display-test', 'display-reinit', 'display-list-ports', 'display-status']
+  const handlers = ['login', 'get-users', 'create-user', 'update-user', 'get-products', 'create-product', 'create-variant', 'create-arrivage', 'update-variant', 'save-image-locally', 'get-item-by-barcode', 'get-traceability', 'get-traceability-feed', 'search-articles', 'focus-window', 'transfer-stock', 'get-active-rentals', 'create-rental', 'return-rental', 'get-available-rent-stock', 'get-dashboard-stats', 'create-sale', 'get-sales', 'update-sale-status', 'get-sale-for-return', 'cancel-sale-with-refund', 'get-reports-data', 'get-missing-purchase-prices', 'get-categories', 'add-category', 'delete-category', 'get-fabrics', 'add-fabric', 'delete-fabric', 'get-suppliers', 'create-supplier', 'update-supplier', 'set-supplier-active', 'delete-supplier', 'get-sizes', 'create-size', 'update-size', 'set-size-active', 'delete-size', 'get-customers', 'add-customer', 'update-customer', 'delete-customer', 'get-company', 'update-company', 'backup-now', 'list-backups', 'open-backups-folder', 'restore-backup', 'choose-backup-file', 'get-customer-details', 'display-show-total', 'display-clear', 'display-test', 'display-reinit', 'display-list-ports', 'display-status', 'drawer-open', 'drawer-status']
   handlers.forEach(h => ipcMain.removeHandler(h))
 
   // La photo choisie est compressée en JPEG (max 800px, qualité 80) et renvoyée en data URL.
@@ -2009,7 +2201,12 @@ ipcMain.handle('login', async (_, data) => {
       displayParity: data.displayParity === 'Even' ? 'Even' : data.displayParity === 'Odd' ? 'Odd' : 'None',
       displayStop: Number(data.displayStop) === 2 ? 2 : 1,
       displayInit: data.displayInit === 'NONE' ? 'NONE' : data.displayInit === 'CLEAR' ? 'CLEAR' : data.displayInit === 'ESC_AT' ? 'ESC_AT' : 'ESC_AT_CLEAR',
-      displayColumns: Number(data.displayColumns) || 20
+      displayColumns: Number(data.displayColumns) || 20,
+      // Tiroir-caisse
+      drawerEnabled: Boolean(data.drawerEnabled),
+      drawerPrinter: String(data.drawerPrinter || 'Pos58 printer').trim() || 'Pos58 printer',
+      drawerAutoOpen: data.drawerAutoOpen === undefined || data.drawerAutoOpen === null ? true : Boolean(data.drawerAutoOpen),
+      drawerCommand: normalizeDrawerCommand(data.drawerCommand)
     }
 
     const saved = await prisma.companySettings.upsert({ 
@@ -2017,7 +2214,8 @@ ipcMain.handle('login', async (_, data) => {
       update: updatePayload, 
       create: { id: "1", ...updatePayload } 
     })
-    // Les nouveaux réglages de l'afficheur s'appliquent tout de suite, sans redémarrer
+    // Les nouveaux réglages de l'afficheur et du tiroir s'appliquent tout de suite, sans redémarrer
+    applyDrawerSettings(saved)
     await applyDisplaySettings(saved)
     return saved
   })
@@ -2038,6 +2236,11 @@ ipcMain.handle('login', async (_, data) => {
     error: customerDisplay.getLastError(),
     frame: customerDisplay.getLastFrame()
   }))
+
+  // --- Tiroir-caisse ---
+  // 'auto' après une vente, 'manual' depuis le POS, 'test' depuis la page admin.
+  ipcMain.handle('drawer-open', async (_event: unknown, source: unknown) => await openDrawer(source === 'auto' || source === 'manual' ? source : 'manual'))
+  ipcMain.handle('drawer-status', async () => ({ settings: drawerSettings, last: drawerLast }))
 }
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
@@ -2048,7 +2251,7 @@ app.whenReady().then(async () => {
   scheduleDailyBackup()
   // L'afficheur se connecte en arrière-plan : un port absent ne bloque pas le démarrage
   prisma.companySettings.findUnique({ where: { id: '1' } })
-    .then((row: any) => applyDisplaySettings(row))
+    .then((row: any) => { applyDrawerSettings(row); return applyDisplaySettings(row) })
     .catch((err: unknown) => console.error('[afficheur] réglages illisibles au démarrage', err))
 })
 

@@ -291,5 +291,11 @@ model CompanySettings {
   displayDecimal  String  @default(".") // "." ou ","
   displayColumns  Int     @default(20) // 8, 16 ou 20 caractères
 
+  // Tiroir-caisse (électro-aimant branché sur la prise DK de l'imprimante)
+  drawerEnabled  Boolean @default(false)
+  drawerPrinter  String  @default("Pos58 printer") // nom exact de la file d'impression Windows
+  drawerAutoOpen Boolean @default(true) // ouvrir après chaque ticket de vente
+  drawerCommand  String  @default("1B 70 00 19 FA") // ESC p, broche 2 (01 = broche 5)
+
   updatedAt DateTime @updatedAt
 }

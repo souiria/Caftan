@@ -95,6 +95,9 @@ try {
     displayClear: () => ipcRenderer.invoke('display-clear'),
     displayTest: () => ipcRenderer.invoke('display-test'),
     displayReinit: () => ipcRenderer.invoke('display-reinit'),
+    // TIROIR-CAISSE : 'auto' (après une vente), 'manual' (bouton POS), 'test' (page admin)
+    openDrawer: (source: 'auto' | 'manual' | 'test' = 'manual') => ipcRenderer.invoke('drawer-open', source),
+    drawerStatus: () => ipcRenderer.invoke('drawer-status'),
     displayListPorts: () => ipcRenderer.invoke('display-list-ports'),
     displayStatus: () => ipcRenderer.invoke('display-status'),
 

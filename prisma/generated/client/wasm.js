@@ -297,6 +297,10 @@ exports.Prisma.CompanySettingsScalarFieldEnum = {
   displayProtocol: 'displayProtocol',
   displayDecimal: 'displayDecimal',
   displayColumns: 'displayColumns',
+  drawerEnabled: 'drawerEnabled',
+  drawerPrinter: 'drawerPrinter',
+  drawerAutoOpen: 'drawerAutoOpen',
+  drawerCommand: 'drawerCommand',
   updatedAt: 'updatedAt'
 };
 

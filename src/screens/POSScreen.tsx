@@ -285,10 +285,25 @@ export default function POSScreen() {
       setTimeout(() => {
         window.print()
         setReceiptData(null)
+        // Tiroir-caisse : impulsion juste après le ticket de vente.
+        // Pas sur une réimpression ni sur un ticket de retour (document existant).
+        void (window as any).api.openDrawer?.('auto')
       }, 500)
 
     } catch (error: any) { toast.error("Erreur lors de l'encaissement : " + error.message) } 
     finally { setIsLoading(false) }
+  }
+
+  // Tiroir-caisse : ouverture manuelle (super admin)
+  const handleOpenDrawer = async () => {
+    try {
+      const result = await (window as any).api.openDrawer?.('manual')
+      if (result?.ok) toast.success('Tiroir ouvert.')
+      else if (result?.skipped) toast.error(result?.error || "Le tiroir-caisse est désactivé dans les paramètres.")
+      else toast.error(result?.error || "Le tiroir n'a pas pu s'ouvrir.")
+    } catch (error: any) {
+      toast.error('Tiroir impossible : ' + (error?.message || ''))
+    }
   }
 
   // 🔴 NOUVEAU : Fonction de réimpression
@@ -726,6 +741,13 @@ export default function POSScreen() {
             {lastReceiptData && (
               <button onClick={handleReprint} className="w-full mt-3 flex items-center justify-center gap-2 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold py-3 rounded-xl border border-slate-200 transition-colors">
                 <Icons.Print /> Réimprimer le dernier ticket
+              </button>
+            )}
+
+            {/* TIROIR-CAISSE : ouverture manuelle, réservée au super admin */}
+            {currentUser.role === 'SUPER_ADMIN' && (
+              <button onClick={handleOpenDrawer} className="w-full mt-3 flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-slate-500 font-bold py-2.5 rounded-xl border border-slate-200 transition-colors text-sm">
+                Ouvrir le tiroir
               </button>
             )}
           </div>

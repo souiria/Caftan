@@ -11,11 +11,13 @@ export default function CompanyScreen() {
   const [company, setCompany] = useState({
     name: '', address: '', phone: '', ice: '', message: '', rentalConditions: '',
     displayEnabled: false, displayPort: '', displayBaud: 9600, displayProtocol: 'CD5220', displayDecimal: '.',
-    displayBits: 8, displayParity: 'None', displayStop: 1, displayInit: 'ESC_AT_CLEAR', displayColumns: 20
+    displayBits: 8, displayParity: 'None', displayStop: 1, displayInit: 'ESC_AT_CLEAR', displayColumns: 20,
+    drawerEnabled: false, drawerPrinter: 'Pos58 printer', drawerAutoOpen: true, drawerCommand: '1B 70 00 19 FA'
   })
   const [detectedPorts, setDetectedPorts] = useState<string[]>([])
   const [isDetecting, setIsDetecting] = useState(false)
   const [isTestingDisplay, setIsTestingDisplay] = useState(false)
+  const [isTestingDrawer, setIsTestingDrawer] = useState(false)
 
   // État pour la modale de réinitialisation
   const [isResetModalOpen, setIsResetModalOpen] = useState(false)
@@ -44,7 +46,11 @@ export default function CompanyScreen() {
             displayParity: data.displayParity === 'Even' ? 'Even' : data.displayParity === 'Odd' ? 'Odd' : 'None',
             displayStop: Number(data.displayStop) === 2 ? 2 : 1,
             displayInit: data.displayInit === 'NONE' ? 'NONE' : data.displayInit === 'CLEAR' ? 'CLEAR' : data.displayInit === 'ESC_AT' ? 'ESC_AT' : 'ESC_AT_CLEAR',
-            displayColumns: Number(data.displayColumns) || 20
+            displayColumns: Number(data.displayColumns) || 20,
+            drawerEnabled: Boolean(data.drawerEnabled),
+            drawerPrinter: data.drawerPrinter || 'Pos58 printer',
+            drawerAutoOpen: data.drawerAutoOpen === undefined || data.drawerAutoOpen === null ? true : Boolean(data.drawerAutoOpen),
+            drawerCommand: data.drawerCommand || '1B 70 00 19 FA'
           })
         }
       })
@@ -71,7 +77,11 @@ export default function CompanyScreen() {
         displayParity: company.displayParity,
         displayStop: company.displayStop,
         displayInit: company.displayInit,
-        displayColumns: company.displayColumns
+        displayColumns: company.displayColumns,
+        drawerEnabled: company.drawerEnabled,
+        drawerPrinter: company.drawerPrinter,
+        drawerAutoOpen: company.drawerAutoOpen,
+        drawerCommand: company.drawerCommand
       }
       
       await (window as any).api.updateCompany(dataToSave)
@@ -99,8 +109,8 @@ export default function CompanyScreen() {
     }
   }
 
-  // Enregistre uniquement la partie afficheur (sans toucher au reste du profil)
-  const saveDisplaySettings = async () => {
+  // Enregistre les réglages afficheur + tiroir (sans toucher au reste du profil)
+  const saveHardwareSettings = async () => {
     await (window as any).api.updateCompany({
       name: company.name, address: company.address, phone: company.phone, ice: company.ice,
       message: company.message, rentalConditions: company.rentalConditions,
@@ -108,7 +118,9 @@ export default function CompanyScreen() {
       displayBaud: company.displayBaud, displayProtocol: company.displayProtocol,
       displayDecimal: company.displayDecimal, displayBits: company.displayBits,
       displayParity: company.displayParity, displayStop: company.displayStop,
-      displayInit: company.displayInit, displayColumns: company.displayColumns
+      displayInit: company.displayInit, displayColumns: company.displayColumns,
+      drawerEnabled: company.drawerEnabled, drawerPrinter: company.drawerPrinter,
+      drawerAutoOpen: company.drawerAutoOpen, drawerCommand: company.drawerCommand
     })
   }
 
@@ -116,15 +128,7 @@ export default function CompanyScreen() {
     setIsTestingDisplay(true)
     try {
       // Le test utilise les réglages affichés, même avant l'enregistrement
-      await (window as any).api.updateCompany({
-        name: company.name, address: company.address, phone: company.phone, ice: company.ice,
-        message: company.message, rentalConditions: company.rentalConditions,
-        displayEnabled: company.displayEnabled, displayPort: company.displayPort,
-        displayBaud: company.displayBaud, displayProtocol: company.displayProtocol,
-        displayDecimal: company.displayDecimal, displayBits: company.displayBits,
-        displayParity: company.displayParity, displayStop: company.displayStop,
-        displayInit: company.displayInit, displayColumns: company.displayColumns
-      })
+      await saveHardwareSettings()
       const result = await (window as any).api.displayTest()
       if (result?.ok) toast.success('Prix de test envoyé à l\'afficheur (12.50).')
       else toast.error(result?.error || "L'afficheur n'a pas répondu.")
@@ -139,7 +143,7 @@ export default function CompanyScreen() {
   const handleClearDisplay = async () => {
     setIsTestingDisplay(true)
     try {
-      await saveDisplaySettings()
+      await saveHardwareSettings()
       const result = await (window as any).api.displayClear()
       if (result?.ok) toast.success('Écran de l\'afficheur effacé.')
       else toast.error(result?.error || "L'afficheur n'a pas répondu.")
@@ -154,7 +158,7 @@ export default function CompanyScreen() {
   const handleReinitDisplay = async () => {
     setIsTestingDisplay(true)
     try {
-      await saveDisplaySettings()
+      await saveHardwareSettings()
       const result = await (window as any).api.displayReinit()
       if (result?.ok) toast.success('Liaison réinitialisée (ESC @ + effacement envoyés).')
       else toast.error(result?.error || "L'afficheur n'a pas répondu.")
@@ -162,6 +166,21 @@ export default function CompanyScreen() {
       toast.error('Réinitialisation impossible : ' + (error?.message || ''))
     } finally {
       setIsTestingDisplay(false)
+    }
+  }
+
+  // Test du tiroir-caisse : enregistre d'abord les réglages affichés
+  const handleTestDrawer = async () => {
+    setIsTestingDrawer(true)
+    try {
+      await saveHardwareSettings()
+      const result = await (window as any).api.openDrawer('test')
+      if (result?.ok) toast.success('Impulsion envoyée au tiroir.')
+      else toast.error(result?.error || "Le tiroir n'a pas pu s'ouvrir.")
+    } catch (error: any) {
+      toast.error('Test impossible : ' + (error?.message || ''))
+    } finally {
+      setIsTestingDrawer(false)
     }
   }
 
@@ -423,6 +442,79 @@ export default function CompanyScreen() {
                   Afficheur qui montre 88888888 ou des chiffres fous : la vitesse, la parité ou l'initialisation ne correspondent pas.
                   Essayez dans l'ordre 2400 puis 4800 bauds, le protocole CD5220, puis 7 bits avec parité paire.
                   Le mode « Texte simple » n'envoie aucune commande : un afficheur CD5220 y reste muet.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-8 pt-8 border-t border-slate-100">
+            <h3 className="text-lg font-black text-slate-800 border-b border-slate-100 pb-2 mb-4">Tiroir-caisse</h3>
+            <p className="text-xs text-slate-400 mb-4">
+              Le tiroir s'ouvre par une impulsion ESC/POS envoyée à l'imprimante des tickets (prise RJ11 « DK »).
+              Le nom de l'imprimante doit être exactement celui de Windows (Imprimantes et scanners).
+            </p>
+            <div className="grid grid-cols-2 gap-6">
+              <div className="col-span-2">
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={company.drawerEnabled}
+                    onChange={e => setCompany({ ...company, drawerEnabled: e.target.checked })}
+                    className="w-5 h-5 accent-[#043927]"
+                  />
+                  <span className="text-sm font-bold text-slate-700">Activer le tiroir-caisse</span>
+                </label>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase">Imprimante (file d'impression)</label>
+                <input
+                  type="text"
+                  value={company.drawerPrinter}
+                  onChange={e => setCompany({ ...company, drawerPrinter: e.target.value })}
+                  placeholder="Pos58 printer"
+                  className="w-full p-3 rounded-xl border border-slate-200 mt-1 focus:border-[#043927] outline-none font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-500 uppercase">Commande (hexadécimal)</label>
+                <input
+                  type="text"
+                  value={company.drawerCommand}
+                  onChange={e => setCompany({ ...company, drawerCommand: e.target.value.toUpperCase() })}
+                  placeholder="1B 70 00 19 FA"
+                  className="w-full p-3 rounded-xl border border-slate-200 mt-1 focus:border-[#043927] outline-none font-mono"
+                />
+                <p className="text-xs text-slate-400 mt-1">1B 70 00 19 FA = broche 2 (par défaut), 1B 70 01 19 FA = broche 5.</p>
+              </div>
+
+              <div className="col-span-2">
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={company.drawerAutoOpen}
+                    onChange={e => setCompany({ ...company, drawerAutoOpen: e.target.checked })}
+                    className="w-5 h-5 accent-[#043927]"
+                  />
+                  <span className="text-sm font-bold text-slate-700">Ouvrir après chaque ticket de vente</span>
+                </label>
+                <p className="text-xs text-slate-400 mt-1">
+                  Ne s'applique ni à la réimpression du dernier ticket ni aux tickets de retour ou d'annulation.
+                </p>
+              </div>
+
+              <div className="col-span-2">
+                <button
+                  type="button"
+                  onClick={handleTestDrawer}
+                  disabled={isTestingDrawer}
+                  className="bg-emerald-50 hover:bg-emerald-100 text-[#043927] font-bold py-2.5 px-5 rounded-xl text-sm transition-colors disabled:text-slate-400"
+                >
+                  {isTestingDrawer ? 'Envoi...' : 'Tester le tiroir'}
+                </button>
+                <p className="text-xs text-slate-400 mt-2">
+                  Le test enregistre d'abord les réglages ci-dessus, puis envoie la commande à l'imprimante.
                 </p>
               </div>
             </div>
